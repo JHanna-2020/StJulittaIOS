@@ -12,8 +12,8 @@
 //  Created by John Hanna on 3/7/26.
 //
 import SwiftUI
-struct SundaySermons: View {
-    @StateObject var api = YouTubeAPIService(playlistId: Config.sundaysermonspl)
+struct SundayServices: View {
+    @StateObject var api = YouTubeAPIService(playlistId: Config.sundayservicespl)
     @AppStorage("appFontSize") var appFontSize: Double = 16
     var body: some View{
         

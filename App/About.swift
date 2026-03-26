@@ -5,7 +5,7 @@ struct About: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: 16) {
 
                 // MARK: Coptic Church
                 AboutSection(
@@ -22,8 +22,6 @@ struct About: View {
                     ],
                     fontSize: appFontSize
                 )
-
-                Divider()
 
                 // MARK: St. Julitta
                 AboutSection(
@@ -43,8 +41,6 @@ struct About: View {
                     fontSize: appFontSize
                 )
 
-                Divider()
-
                 // MARK: Pope Tawadros
                 AboutSection(
                     imageName: "popetawadros",
@@ -59,8 +55,6 @@ struct About: View {
                     fontSize: appFontSize
                 )
 
-                Divider()
-
                 // MARK: Metropolitan Youssef
                 AboutSection(
                     imageName: "metropolitanyoussef",
@@ -73,8 +67,6 @@ struct About: View {
                     fontSize: appFontSize
                 )
 
-                Divider()
-
                 // MARK: Bishop Gregory
                 AboutSection(
                     imageName: "bishopgregory",
@@ -84,8 +76,6 @@ struct About: View {
                     ],
                     fontSize: appFontSize
                 )
-
-                Divider()
 
                 // MARK: Fr. Barnaba
                 AboutSection(
@@ -97,8 +87,7 @@ struct About: View {
                     fontSize: appFontSize
                 )
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 20)
+            .padding(16)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -120,28 +109,36 @@ struct AboutSection: View {
     let fontSize: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
 
-            // Image centered
+            // Image
             Image(imageName)
                 .resizable()
                 .scaledToFit()
-                .frame(maxWidth: 220)
+                .frame(maxWidth: 200)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 4)
                 .frame(maxWidth: .infinity)
 
             // Title
             Text(title)
-                .font(.system(size: fontSize + 6, weight: .bold))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.system(size: fontSize + 4, weight: .bold))
+                .frame(maxWidth: .infinity, alignment: .center)
+                .multilineTextAlignment(.center)
 
             // Paragraphs
             ForEach(content, id: \.self) { paragraph in
                 Text(paragraph)
                     .font(.system(size: fontSize))
-                    .lineSpacing(5)
+                    .lineSpacing(6)
+                    .foregroundColor(.primary.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .padding(20)
+        .background(Color(.secondarySystemGroupedBackground))
+        .cornerRadius(16)
+        .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
     }
 }
 #Preview {

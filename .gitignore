@@ -13,5 +13,7 @@ xcuserdata/
 Config.swift
 App/Config.swift
 Config/
+Secrets.xcconfig
+App/Secrets.xcconfig
 # Swift Package Manager
 .build/

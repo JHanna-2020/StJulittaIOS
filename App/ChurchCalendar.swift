@@ -260,6 +260,7 @@ struct CalendarGridView: View {
 
     var body: some View {
         let days = generateDaysInMonth()
+        let leadingOffset = firstWeekdayOfMonth()
 
         VStack {
             MonthHeaderView(
@@ -269,7 +270,20 @@ struct CalendarGridView: View {
                 fontSize: appFontSize
             )
 
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(0..<7, id: \.self) { i in
+                    Text(["S", "M", "T", "W", "T", "F", "S"][i])
+                        .font(.system(size: 12 * (appFontSize / 16), weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+
             LazyVGrid(columns: columns, spacing: 10 * fontSize) {
+                ForEach(0..<leadingOffset, id: \.self) { _ in
+                    Color.clear
+                        .frame(minHeight: 60 * fontSize)
+                }
                 ForEach(days, id: \.self) { date in
                     CalendarDayCell(
                         date: date,
@@ -285,6 +299,12 @@ struct CalendarGridView: View {
     }
 
     // helpers unchanged
+
+    func firstWeekdayOfMonth() -> Int {
+        let calendar = Calendar.current
+        guard let firstOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: currentMonth)) else { return 0 }
+        return calendar.component(.weekday, from: firstOfMonth) - 1 // 0=Sunday
+    }
 
     func generateDaysInMonth() -> [Date] {
         let calendar = Calendar.current
@@ -367,7 +387,7 @@ func addToGoogleCalendar() {
     }
 }
 
-struct CalendarEvent: Identifiable, Decodable {
+struct CalendarEvent: Identifiable, Codable {
     let rawID: String?
     var id: String { rawID ?? UUID().uuidString }
     let summary: String?
@@ -381,7 +401,7 @@ struct CalendarEvent: Identifiable, Decodable {
         case summary, description, location, start, end
     }
 
-    struct EventDate: Decodable {
+    struct EventDate: Codable {
         let dateTime: String?
         let date: String?
     }
@@ -394,27 +414,55 @@ struct GoogleResponse: Decodable {
 class CalendarService: ObservableObject {
     @Published var events: [CalendarEvent] = []
 
-    private let apiKey = Config.calAPIKey
     private let calendarID = "admin@stjulittapearland.org"
+    private let cacheKey = "cached_calendar_events"
 
     func fetchEvents() {
-        let encodedCalendarID = calendarID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? calendarID
-        let urlString = "https://www.googleapis.com/calendar/v3/calendars/\(encodedCalendarID)/events?key=\(apiKey)&singleEvents=true&orderBy=startTime"
-
-        guard let url = URL(string: urlString) else { return }
-
-        Task {
-            do {
-                let (data, _) = try await URLSession.shared.data(from: url)
-                let result = try JSONDecoder().decode(GoogleResponse.self, from: data)
-
-                await MainActor.run {
-                    self.events = result.items
+        // Load cached data if available
+        if let cachedData = UserDefaults.standard.data(forKey: cacheKey) {
+            if let cachedEvents = try? JSONDecoder().decode([CalendarEvent].self, from: cachedData) {
+                DispatchQueue.main.async {
+                    self.events = cachedEvents
                 }
-            } catch {
-                print("Decoding error:", error)
             }
         }
+
+        let encodedCalendarID = calendarID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? calendarID
+
+        let endpoint = "https://www.googleapis.com/calendar/v3/calendars/\(encodedCalendarID)/events?singleEvents=true&orderBy=startTime"
+
+        guard let url = URL(string: "https://api.media-d35.workers.dev/") else { return }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let body: [String: Any] = [
+            "service": "calendar",
+            "endpoint": endpoint
+        ]
+
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            guard let data = data else { return }
+
+            DispatchQueue.main.async {
+                do {
+                    let result = try JSONDecoder().decode(GoogleResponse.self, from: data)
+                    self.events = result.items
+
+                    // Cache the events
+                    if let encoded = try? JSONEncoder().encode(result.items) {
+                        UserDefaults.standard.set(encoded, forKey: self.cacheKey)
+                    }
+                } catch {
+                    #if DEBUG
+                    print("Decoding error:", error)
+                    #endif
+                }
+            }
+        }.resume()
     }
 }
 

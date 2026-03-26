@@ -10,4 +10,6 @@ struct YouTubePlaylist: Identifiable {
     let id = UUID()
     let title: String
     let playlistId: String
+    var docId: String? = nil
+    var imageURL: String? = nil
 }

@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — St. Julitta Coptic Orthodox Church</title>
+  <style>
+    :root {
+      --gold:      #b8963e;
+      --gold-light:#d4af5a;
+      --maroon:    #6b1a1a;
+      --maroon-light: #8b2222;
+      --bg:        #faf8f5;
+      --surface:   #ffffff;
+      --border:    #e8e0d0;
+      --text:      #1a1a1a;
+      --muted:     #5a5a5a;
+      --radius:    10px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      font-size: 16px;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, var(--maroon) 0%, var(--maroon-light) 100%);
+      color: #fff;
+      text-align: center;
+      padding: 56px 24px 48px;
+      position: relative;
+      overflow: hidden;
+    }
+    header::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.04'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+      pointer-events: none;
+    }
+    .cross-icon {
+      font-size: 40px;
+      display: block;
+      margin-bottom: 16px;
+      color: var(--gold-light);
+      letter-spacing: 2px;
+    }
+    header h1 {
+      font-size: clamp(22px, 5vw, 32px);
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      margin-bottom: 6px;
+    }
+    header .subtitle {
+      font-size: 15px;
+      opacity: 0.85;
+      font-weight: 400;
+    }
+    .meta-bar {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-top: 24px;
+      flex-wrap: wrap;
+    }
+    .meta-pill {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 20px;
+      padding: 5px 16px;
+      font-size: 13px;
+      color: rgba(255,255,255,0.9);
+    }
+
+    /* ── Layout ── */
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* ── Intro card ── */
+    .intro-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 24px 28px;
+      margin-bottom: 40px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    /* ── Section ── */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 24px;
+      overflow: hidden;
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 24px;
+      background: linear-gradient(90deg, #f9f5ef 0%, #ffffff 100%);
+      border-bottom: 1px solid var(--border);
+    }
+    .section-number {
+      width: 32px;
+      height: 32px;
+      background: var(--maroon);
+      color: #fff;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .section-header h2 {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--maroon);
+    }
+    .section-body {
+      padding: 24px;
+    }
+    .section-body p {
+      margin-bottom: 14px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .section-body p:last-child { margin-bottom: 0; }
+
+    /* ── Sub-heading ── */
+    .sub-heading {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin: 20px 0 8px;
+    }
+    .sub-heading:first-child { margin-top: 0; }
+
+    /* ── Table ── */
+    .policy-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      margin-top: 4px;
+    }
+    .policy-table th {
+      background: #f5f0e8;
+      color: var(--maroon);
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 2px solid var(--border);
+    }
+    .policy-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      vertical-align: top;
+    }
+    .policy-table tr:last-child td { border-bottom: none; }
+    .policy-table tr:nth-child(even) td { background: #faf8f5; }
+    .policy-table a {
+      color: var(--maroon-light);
+      text-decoration: none;
+    }
+    .policy-table a:hover { text-decoration: underline; }
+
+    /* ── No-collect list ── */
+    .no-collect-list {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 10px;
+      padding: 0;
+      margin-top: 4px;
+    }
+    .no-collect-list li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .no-collect-list li::before {
+      content: "✕";
+      color: #c0392b;
+      font-weight: 700;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    /* ── Rights list ── */
+    .rights-list {
+      list-style: none;
+      padding: 0;
+    }
+    .rights-list li {
+      display: flex;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 15px;
+      color: var(--muted);
+    }
+    .rights-list li:last-child { border-bottom: none; }
+    .rights-icon {
+      font-size: 18px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .rights-list strong { color: var(--text); }
+
+    /* ── Contact card ── */
+    .contact-card {
+      background: linear-gradient(135deg, var(--maroon) 0%, var(--maroon-light) 100%);
+      color: #fff;
+      border-radius: var(--radius);
+      padding: 32px;
+      text-align: center;
+      margin-top: 32px;
+    }
+    .contact-card h2 {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .contact-card p {
+      font-size: 14px;
+      opacity: 0.85;
+      margin-bottom: 20px;
+    }
+    .contact-details {
+      display: inline-flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: var(--radius);
+      padding: 18px 24px;
+      font-size: 14px;
+    }
+    .contact-details span { opacity: 0.9; }
+    .contact-details a {
+      color: var(--gold-light);
+      text-decoration: none;
+    }
+    .contact-details a:hover { text-decoration: underline; }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center;
+      padding: 24px;
+      font-size: 13px;
+      color: #999;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 520px) {
+      .section-body { padding: 18px; }
+      .meta-bar { gap: 10px; }
+      .policy-table { font-size: 13px; }
+      .policy-table th, .policy-table td { padding: 8px 10px; }
+      .no-collect-list { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="cross-icon">✝</span>
+  <h1>Privacy Policy</h1>
+  <p class="subtitle">St. Julitta Coptic Orthodox Church — Mobile App</p>
+  <div class="meta-bar">
+    <span class="meta-pill">Effective: March 30, 2026</span>
+    <span class="meta-pill">Last Updated: March 30, 2026</span>
+  </div>
+</header>
+
+<main>
+
+  <div class="intro-card">
+    This Privacy Policy explains how the St. Julitta Coptic Orthodox Church mobile app handles your information. We are committed to being transparent about what we collect, why we collect it, and how it is used. We do not sell your data or use it for advertising.
+  </div>
+
+  <!-- Section 1 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">1</div>
+      <h2>Information We Collect</h2>
+    </div>
+    <div class="section-body">
+
+      <p class="sub-heading">Information You Provide Voluntarily</p>
+      <p>When you submit the <strong>New Members form</strong>, you may provide the following information:</p>
+      <ul style="margin: 0 0 14px 20px; color: var(--muted); font-size: 15px; line-height: 2;">
+        <li>Full name (head of household)</li>
+        <li>Home address</li>
+        <li>Phone number</li>
+        <li>Email address</li>
+        <li>Gender</li>
+        <li>Family member details: name, age, relationship, phone, and email</li>
+      </ul>
+      <p>This information is submitted directly to the Church and stored in a private Google Sheet accessible only to church staff. It is used solely to welcome you to the St. Julitta community and to facilitate pastoral care.</p>
+
+      <p class="sub-heading">Push Notifications (Firebase Cloud Messaging)</p>
+      <p>If you grant notification permission, your device receives a push notification token managed by Google Firebase Cloud Messaging (FCM). This token is used only to deliver church announcements to your device. We do not store or directly access this token.</p>
+
+      <p class="sub-heading">Firebase / Google Services</p>
+      <p>The app uses Google Firebase (Firestore, Cloud Messaging). Firebase may automatically collect limited technical data such as device type, operating system version, app version, and crash reports. This data is used solely for app stability and is governed by <a href="https://policies.google.com/privacy" style="color: var(--maroon-light);">Google's Privacy Policy</a>.</p>
+
+      <p class="sub-heading">App Preferences (stored locally on your device)</p>
+      <p>Your personal preferences — font size, color theme, and appearance mode — are stored only in your device's local storage. This data never leaves your device and is never transmitted to us or any third party.</p>
+
+      <p class="sub-heading">Church Calendar</p>
+      <p>The app fetches publicly available church event data from the church's Google Calendar. No personal data is transmitted in this request.</p>
+
+    </div>
+  </div>
+
+  <!-- Section 2 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">2</div>
+      <h2>Information We Do Not Collect</h2>
+    </div>
+    <div class="section-body">
+      <p>We do not collect or request access to any of the following:</p>
+      <ul class="no-collect-list">
+        <li>Your location</li>
+        <li>Your camera</li>
+        <li>Your microphone</li>
+        <li>Your contacts</li>
+        <li>Your photos or media library</li>
+        <li>Advertising identifiers</li>
+        <li>Browsing history</li>
+        <li>Payment information</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Section 3 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">3</div>
+      <h2>How We Use Your Information</h2>
+    </div>
+    <div class="section-body">
+      <table class="policy-table">
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Purpose</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>New member form submission</td>
+            <td>Welcome you into the community; pastoral follow-up by church staff</td>
+          </tr>
+          <tr>
+            <td>Push notification token</td>
+            <td>Deliver church announcements to your device</td>
+          </tr>
+          <tr>
+            <td>Firebase technical data</td>
+            <td>App stability and crash reporting</td>
+          </tr>
+          <tr>
+            <td>App preferences</td>
+            <td>Personalize your in-app experience</td>
+          </tr>
+        </tbody>
+      </table>
+      <p style="margin-top: 16px;">We do not sell, rent, or share your personal information with any third parties for commercial purposes.</p>
+    </div>
+  </div>
+
+  <!-- Section 4 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">4</div>
+      <h2>Third-Party Services</h2>
+    </div>
+    <div class="section-body">
+      <p>The app integrates with the following third-party services. Each operates under its own privacy policy.</p>
+      <table class="policy-table" style="margin-top: 12px;">
+        <thead>
+          <tr>
+            <th>Service</th>
+            <th>Purpose</th>
+            <th>Privacy Policy</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Google Firebase (Firestore, FCM)</td>
+            <td>Announcements, push notifications</td>
+            <td><a href="https://policies.google.com/privacy">policies.google.com</a></td>
+          </tr>
+          <tr>
+            <td>Google Apps Script / Sheets</td>
+            <td>New member form submissions</td>
+            <td><a href="https://policies.google.com/privacy">policies.google.com</a></td>
+          </tr>
+          <tr>
+            <td>YouTube (via secure proxy)</td>
+            <td>Sermon and liturgy video playback</td>
+            <td><a href="https://policies.google.com/privacy">policies.google.com</a></td>
+          </tr>
+          <tr>
+            <td>Google Drive (via secure proxy)</td>
+            <td>Hymn audio and PDF files</td>
+            <td><a href="https://policies.google.com/privacy">policies.google.com</a></td>
+          </tr>
+          <tr>
+            <td>Google Calendar (via secure proxy)</td>
+            <td>Church event schedule</td>
+            <td><a href="https://policies.google.com/privacy">policies.google.com</a></td>
+          </tr>
+        </tbody>
+      </table>
+      <p style="margin-top: 16px;">All YouTube, Google Drive, and Google Calendar requests are routed through a secure server-side proxy. Your device does not communicate directly with these APIs, and your personal information is not included in those requests.</p>
+    </div>
+  </div>
+
+  <!-- Section 5 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">5</div>
+      <h2>Data Retention</h2>
+    </div>
+    <div class="section-body">
+      <p>New member form submissions are retained by the Church for pastoral purposes and are accessible only to authorized church staff. You may request deletion of your submitted information by contacting us (see Section 8).</p>
+      <p>Push notification tokens are managed by Firebase and are not retained by the Church beyond what Firebase requires for message delivery.</p>
+    </div>
+  </div>
+
+  <!-- Section 6 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">6</div>
+      <h2>Children's Privacy</h2>
+    </div>
+    <div class="section-body">
+      <p>The app is intended for general congregation use, including families. We do not knowingly collect personal information from children under the age of 13 beyond what a parent or guardian voluntarily submits through the New Members form on their behalf.</p>
+      <p>If you believe a child's information has been submitted without parental consent, please contact us and we will remove it promptly.</p>
+    </div>
+  </div>
+
+  <!-- Section 7 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">7</div>
+      <h2>Security</h2>
+    </div>
+    <div class="section-body">
+      <p>We take reasonable measures to protect the information submitted through the app. New member form data is transmitted over HTTPS and stored in a private, access-controlled Google Sheet. We do not store payment information or sensitive financial data of any kind.</p>
+    </div>
+  </div>
+
+  <!-- Section 8 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">8</div>
+      <h2>Your Rights and Choices</h2>
+    </div>
+    <div class="section-body">
+      <ul class="rights-list">
+        <li>
+          <span class="rights-icon">🔔</span>
+          <span><strong>Notifications</strong> — You can disable push notifications at any time in iPhone Settings → Notifications → St. Julitta.</span>
+        </li>
+        <li>
+          <span class="rights-icon">📋</span>
+          <span><strong>Form submissions</strong> — To request deletion of information you submitted via the New Members form, contact us at the address below.</span>
+        </li>
+        <li>
+          <span class="rights-icon">📱</span>
+          <span><strong>App preferences</strong> — Deleting the app removes all locally stored preferences from your device.</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Section 9 -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-number">9</div>
+      <h2>Changes to This Policy</h2>
+    </div>
+    <div class="section-body">
+      <p>We may update this Privacy Policy from time to time. When we do, we will update the "Last Updated" date at the top of this page. Continued use of the app after changes are posted constitutes acceptance of the updated policy.</p>
+    </div>
+  </div>
+
+  <!-- Contact -->
+  <div class="contact-card">
+    <h2>Contact Us</h2>
+    <p>If you have any questions about this Privacy Policy or how your information is handled, please reach out.</p>
+    <div class="contact-details">
+      <span>✝&nbsp; St. Julitta Coptic Orthodox Church</span>
+      <span>📍&nbsp; 2539 Zapalac Rd, Pearland, TX 77581</span>
+      <span>✉️&nbsp; <a href="mailto:admin@stjulittapearland.org">admin@stjulittapearland.org</a></span>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  &copy; 2026 St. Julitta Coptic Orthodox Church, Pearland, TX. All rights reserved.
+</footer>
+
+</body>
+</html>

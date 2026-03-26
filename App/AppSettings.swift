@@ -6,17 +6,48 @@
 //
 
 import SwiftUI
-
-import SwiftUI
+import FirebaseMessaging
+import UserNotifications
 
 struct AppSettingsView: View {
 
     @AppStorage("appearanceMode") var appearanceMode = 0
     @AppStorage("appFontSize") var appFontSize: Double = 16
+    @AppStorage("announcementNotificationsEnabled") var announcementNotificationsEnabled = true
+    @AppStorage("reminderNotificationsEnabled") var reminderNotificationsEnabled = true
 
     var body: some View {
 
         Form {
+
+            Section(header:
+                Text("Notifications")
+                    .font(.system(size: appFontSize, weight: .semibold))
+            ) {
+                Toggle(isOn: $announcementNotificationsEnabled) {
+                    Label("Announcements", systemImage: "bell.badge")
+                        .font(.system(size: appFontSize))
+                }
+                .onChange(of: announcementNotificationsEnabled) { enabled in
+                    if enabled {
+                        Messaging.messaging().subscribe(toTopic: "allUsers") { _ in }
+                    } else {
+                        Messaging.messaging().unsubscribe(fromTopic: "allUsers") { _ in }
+                    }
+                }
+
+                Toggle(isOn: $reminderNotificationsEnabled) {
+                    Label("Prayer & Bible Reminders", systemImage: "alarm")
+                        .font(.system(size: appFontSize))
+                }
+                .onChange(of: reminderNotificationsEnabled) { enabled in
+                    if enabled {
+                        ReminderScheduler.rescheduleAll()
+                    } else {
+                        ReminderScheduler.cancelAll()
+                    }
+                }
+            }
 
             Section(header:
                 Text("Appearance")
@@ -60,6 +91,13 @@ struct AppSettingsView: View {
                 }
                 .font(.system(size: appFontSize))
 
+            }
+
+            Section {
+                NavigationLink(destination: AdminLoginView()) {
+                    Label("Priest / Admin Access", systemImage: "lock.shield")
+                        .font(.system(size: appFontSize))
+                }
             }
 
         }

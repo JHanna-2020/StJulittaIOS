@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>102032615922-ssuram1msdtgq2bhc380ljbj8hfevpva.apps.googleusercontent.com</string>
+	<string>102032615922-gokqrnm0jdduoif56dn3ukmt76d1sobu.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.102032615922-ssuram1msdtgq2bhc380ljbj8hfevpva</string>
+	<string>com.googleusercontent.apps.102032615922-gokqrnm0jdduoif56dn3ukmt76d1sobu</string>
 	<key>API_KEY</key>
 	<string>AIzaSyB75TrwvpY5TyxGzo1ofXrYFONg-1WcbwA</string>
 	<key>GCM_SENDER_ID</key>
@@ -13,7 +13,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.johnH.App</string>
+	<string>com.StJulittaPearland.app</string>
 	<key>PROJECT_ID</key>
 	<string>chat-6aac0</string>
 	<key>STORAGE_BUCKET</key>
@@ -29,6 +29,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:102032615922:ios:5300af3d4099759026a36b</string>
+	<string>1:102032615922:ios:eb18cd39e85384de26a36b</string>
 </dict>
 </plist>

@@ -5,205 +5,213 @@
 //  Created by John Hanna on 3/20/26.
 //
 import SwiftUI
-import AVKit
-import Combine
 import MediaPlayer
-
 
 struct AudioPlayerView: View {
     let file: DriveFile
     let appFontSize: Double
 
-    @State private var player: AVPlayer?
-    @State private var isPlaying = false
-    @State private var currentTime: Double = 0
-    @State private var duration: Double = 1
-    @State private var playbackRate: Float = 1.0
+    @StateObject private var vm = AudioPlayerViewModel()
+
+    private var trackTitle: String {
+        (file.name as NSString).deletingPathExtension
+    }
 
     private var streamURL: URL? {
         URL(string: "https://drive.google.com/uc?export=download&id=\(file.id)")
     }
 
     var body: some View {
-        VStack(spacing: 30) {
-            Text(file.name)
-                .font(.system(size: appFontSize, weight: .semibold))
-                .multilineTextAlignment(.center)
-                .padding(.top)
+        GeometryReader { geo in
+            let isLandscape = geo.size.width > geo.size.height
+            ZStack {
+                if isLandscape {
+                    // MARK: Landscape Layout
+                    HStack(spacing: 32) {
+                        // Album Art
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 20)
+                                .fill(Color(.secondarySystemBackground))
+                                .frame(width: 140, height: 140)
+                                .shadow(color: .black.opacity(0.12), radius: 12, x: 0, y: 6)
+                            Image(systemName: "music.note")
+                                .font(.system(size: 52, weight: .thin))
+                                .foregroundColor(.blue.opacity(0.5))
+                        }
 
-            VStack {
-                Slider(value: $currentTime, in: 0...duration, onEditingChanged: { editing in
-                    if !editing {
-                        let time = CMTime(seconds: currentTime, preferredTimescale: 600)
-                        player?.seek(to: time)
+                        // Controls
+                        VStack(spacing: 16) {
+                            Text(trackTitle)
+                                .font(.system(size: appFontSize, weight: .semibold))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+
+                            VStack(spacing: 4) {
+                                Slider(
+                                    value: $vm.currentTime,
+                                    in: 0...max(vm.duration, 1),
+                                    onEditingChanged: { editing in
+                                        vm.isScrubbing = editing
+                                        if !editing { vm.seek(to: vm.currentTime) }
+                                    }
+                                )
+                                .tint(.blue)
+                                HStack {
+                                    Text(formatTime(vm.currentTime))
+                                    Spacer()
+                                    Text(formatTime(vm.duration))
+                                }
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            }
+
+                            HStack(spacing: 44) {
+                                Button { vm.seek(by: -15) } label: {
+                                    Image(systemName: "gobackward.15")
+                                        .font(.title2)
+                                        .foregroundColor(.primary)
+                                }
+                                Button { vm.togglePlay() } label: {
+                                    ZStack {
+                                        Circle()
+                                            .fill(Color.blue)
+                                            .frame(width: 58, height: 58)
+                                            .shadow(color: .blue.opacity(0.35), radius: 8, x: 0, y: 4)
+                                        Image(systemName: vm.isPlaying ? "pause.fill" : "play.fill")
+                                            .font(.title2)
+                                            .foregroundColor(.white)
+                                            .offset(x: vm.isPlaying ? 0 : 2)
+                                    }
+                                }
+                                Button { vm.seek(by: 15) } label: {
+                                    Image(systemName: "goforward.15")
+                                        .font(.title2)
+                                        .foregroundColor(.primary)
+                                }
+                            }
+
+                            HStack(spacing: 6) {
+                                ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
+                                    let selected = vm.playbackRate == Float(rate)
+                                    Button { vm.setPlaybackRate(rate) } label: {
+                                        Text(rate == 1.0 ? "1×" : String(format: "%.2g×", rate))
+                                            .font(.system(size: appFontSize * 0.75, weight: selected ? .semibold : .regular))
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(selected ? Color.blue : Color(.secondarySystemBackground))
+                                            .foregroundColor(selected ? .white : .primary)
+                                            .cornerRadius(8)
+                                    }
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                })
+                    .padding(.horizontal, 32)
+                    .frame(maxHeight: .infinity)
+                } else {
+                    // MARK: Portrait Layout
+                    VStack(spacing: 28) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 24)
+                                .fill(Color(.secondarySystemBackground))
+                                .frame(width: 220, height: 220)
+                                .shadow(color: .black.opacity(0.12), radius: 16, x: 0, y: 8)
+                            Image(systemName: "music.note")
+                                .font(.system(size: 80, weight: .thin))
+                                .foregroundColor(.blue.opacity(0.5))
+                        }
+                        .padding(.top, 8)
 
-                HStack {
-                    Text(formatTime(currentTime))
-                    Spacer()
-                    Text(formatTime(duration))
-                }
-                .font(.caption)
-                .foregroundColor(.gray)
-            }
-            .padding(.horizontal)
+                        Text(trackTitle)
+                            .font(.system(size: appFontSize, weight: .semibold))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .padding(.horizontal, 24)
 
-            HStack(spacing: 40) {
-                Button { seek(by: -15) } label: {
-                    Image(systemName: "gobackward.15").font(.title2)
-                }
+                        VStack(spacing: 4) {
+                            Slider(
+                                value: $vm.currentTime,
+                                in: 0...max(vm.duration, 1),
+                                onEditingChanged: { editing in
+                                    vm.isScrubbing = editing
+                                    if !editing { vm.seek(to: vm.currentTime) }
+                                }
+                            )
+                            .tint(.blue)
+                            HStack {
+                                Text(formatTime(vm.currentTime))
+                                Spacer()
+                                Text(formatTime(vm.duration))
+                            }
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 24)
 
-                Button { togglePlay() } label: {
-                    Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 50))
-                }
+                        HStack(spacing: 52) {
+                            Button { vm.seek(by: -15) } label: {
+                                Image(systemName: "gobackward.15")
+                                    .font(.title2)
+                                    .foregroundColor(.primary)
+                            }
+                            Button { vm.togglePlay() } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.blue)
+                                        .frame(width: 68, height: 68)
+                                        .shadow(color: .blue.opacity(0.35), radius: 8, x: 0, y: 4)
+                                    Image(systemName: vm.isPlaying ? "pause.fill" : "play.fill")
+                                        .font(.title2)
+                                        .foregroundColor(.white)
+                                        .offset(x: vm.isPlaying ? 0 : 2)
+                                }
+                            }
+                            Button { vm.seek(by: 15) } label: {
+                                Image(systemName: "goforward.15")
+                                    .font(.title2)
+                                    .foregroundColor(.primary)
+                            }
+                        }
 
-                Button { seek(by: 15) } label: {
-                    Image(systemName: "goforward.15").font(.title2)
-                }
-            }
+                        HStack(spacing: 6) {
+                            ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
+                                let selected = vm.playbackRate == Float(rate)
+                                Button { vm.setPlaybackRate(rate) } label: {
+                                    Text(rate == 1.0 ? "1×" : String(format: "%.2g×", rate))
+                                        .font(.system(size: appFontSize * 0.8, weight: selected ? .semibold : .regular))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(selected ? Color.blue : Color(.secondarySystemBackground))
+                                        .foregroundColor(selected ? .white : .primary)
+                                        .cornerRadius(8)
+                                }
+                            }
+                        }
 
-            HStack(spacing: 16) {
-                Text("Speed")
-                    .font(.system(size: appFontSize))
-
-                ForEach([0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
-                    Button {
-                        setPlaybackRate(rate)
-                    } label: {
-                        Text(String(format: "%.2gx", rate))
-                            .font(.system(size: appFontSize * 0.9))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(playbackRate == Float(rate) ? Color.blue.opacity(0.2) : Color.clear)
-                            .cornerRadius(6)
+                        Spacer()
                     }
                 }
-            }
 
-            Spacer()
+                // MARK: Loading Overlay
+                if vm.isLoading {
+                    Color(.systemBackground).opacity(0.55)
+                        .ignoresSafeArea()
+                    ProgressView("Loading…")
+                        .padding(20)
+                        .background(.regularMaterial)
+                        .cornerRadius(14)
+                }
+            }
         }
         .navigationTitle("Now Playing")
-        .onAppear { setupPlayer() }
-        .onDisappear { player?.pause() }
-    }
-
-    // MARK: - Setup Player
-
-    private func setupPlayer() {
-        guard let url = streamURL else { return }
-
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-        try? AVAudioSession.sharedInstance().setActive(true)
-
-        let newPlayer = AVPlayer(url: url)
-        player = newPlayer
-
-        if let item = newPlayer.currentItem {
-            Task {
-                let durationTime = try? await item.asset.load(.duration)
-                let seconds = CMTimeGetSeconds(durationTime ?? .zero)
-                if seconds.isFinite {
-                    await MainActor.run { self.duration = seconds }
-                }
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if let url = streamURL {
+                vm.setup(url: url, title: trackTitle)
             }
         }
-
-        setupRemoteControls()
-        addTimeObserver()
-
-        newPlayer.play()
-        isPlaying = true
-        updateNowPlaying()
-    }
-
-    // MARK: - Now Playing
-
-    private func updateNowPlaying() {
-        var info: [String: Any] = [
-            MPMediaItemPropertyTitle: (file.name as NSString).deletingPathExtension,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
-        ]
-
-        if let image = UIImage(systemName: "music.note") {
-            let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-            info[MPMediaItemPropertyArtwork] = artwork
-        }
-
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-    }
-
-    // MARK: - Remote Controls
-
-    private func setupRemoteControls() {
-        let commandCenter = MPRemoteCommandCenter.shared()
-
-        commandCenter.playCommand.addTarget { _ in
-            player?.play()
-            isPlaying = true
-            updateNowPlaying()
-            return .success
-        }
-
-        commandCenter.pauseCommand.addTarget { _ in
-            player?.pause()
-            isPlaying = false
-            updateNowPlaying()
-            return .success
-        }
-            commandCenter.changePlaybackPositionCommand.isEnabled = true
-
-            commandCenter.changePlaybackPositionCommand.addTarget { event in
-                guard let event = event as? MPChangePlaybackPositionCommandEvent else {
-                    return .commandFailed
-                }
-
-                let time = CMTime(seconds: event.positionTime, preferredTimescale: 600)
-                player?.seek(to: time)
-
-                currentTime = event.positionTime
-                updateNowPlaying()
-
-                return .success
-            }
-    }
-
-    // MARK: - Controls
-
-    private func togglePlay() {
-        guard let player = player else { return }
-        if isPlaying {
-            player.pause()
-        } else {
-            player.rate = playbackRate
-        }
-        isPlaying.toggle()
-        updateNowPlaying()
-    }
-
-    private func setPlaybackRate(_ rate: Double) {
-        playbackRate = Float(rate)
-        player?.rate = isPlaying ? playbackRate : 0
-    }
-
-    private func seek(by seconds: Double) {
-        guard let player = player else { return }
-        let newTime = max(0, min(currentTime + seconds, duration))
-        let time = CMTime(seconds: newTime, preferredTimescale: 600)
-        player.seek(to: time)
-    }
-
-    private func addTimeObserver() {
-        guard let player = player else { return }
-
-        let interval = CMTime(seconds: 1, preferredTimescale: 600)
-        player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
-            currentTime = time.seconds
-            updateNowPlaying()
-        }
+        .onDisappear { vm.cleanup() }
     }
 
     private func formatTime(_ seconds: Double) -> String {

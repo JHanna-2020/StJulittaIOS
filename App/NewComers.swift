@@ -1,59 +1,422 @@
-//
-//  NewComers.swift
-//  App
-//
-//  Created by John Hanna on 3/21/26.
-//
-
 import SwiftUI
-import WebKit
+import SafariServices
 
-struct NewComers: View {
-    @AppStorage("appFontSize") var appFontSize: Double = 16
+// MARK: - Models
+
+struct FamilyMember: Identifiable {
+    let id = UUID()
+    var name: String = ""
+    var age: String = ""
+    var role: String = "Select..."
+    var email: String = ""
+    var phone: String = ""
+}
+
+struct NewcomerFormData {
+    var name: String = ""
+    var address: String = ""
+    var phone: String = ""
+    var email: String = ""
+    var gender: String = "Select..."
+    var includeFamily: Bool = false
+    var familyMembers: [FamilyMember] = []
+}
+
+// MARK: - Main View
+
+struct NewComersForm: View {
+    @AppStorage("appFontSize") private var fontSize: Double = 16
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var form = NewcomerFormData()
+    @State private var showThankYou = false
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("Welcome to St. Julitta!")
-                .font(.largeTitle)
-                .fontWeight(.bold)
-                .padding(.top)
-
-            Text("We're glad you're here. Please fill out the form below so we can get to know you better.")
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-                .font(.system(size: appFontSize, weight: .semibold))
-
-
-            WebView(url: URL(string: "https://forms.gle/d5HfHyJ8rCmRUzuw8")!)
-                .cornerRadius(12)
-                .padding()
-            
+        NavigationView {
+            Form {
+                HeaderSection(fontSize: fontSize)
+                PersonalInfoSection(form: $form, fontSize: fontSize)
+                AdditionalInfoSection(gender: $form.gender, fontSize: fontSize)
+                FamilySection(form: $form, fontSize: fontSize)
+                SubmitSection(fontSize: fontSize, onSubmit: handleSubmit)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .scrollContentBackground(.hidden)
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("New Members")
+            .toolbar { keyboardToolbar }
+            .overlay { if showThankYou { ThankYouOverlay(fontSize: fontSize, onDismiss: handleDismiss) } }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("New Comers")
-                    .font(.system(size: appFontSize, weight: .semibold))
+        .navigationViewStyle(.stack)
+    }
+
+    // MARK: - Actions
+
+    private func handleSubmit() {
+        submitForm(form)
+        withAnimation(.easeInOut(duration: 0.3)) { showThankYou = true }
+    }
+
+    private func handleDismiss() {
+        withAnimation(.easeInOut(duration: 0.3)) { showThankYou = false }
+        dismiss()
+    }
+
+    // MARK: - Keyboard Toolbar
+
+    @ToolbarContentBuilder
+    private var keyboardToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { hideKeyboard() }
+        }
+    }
+}
+
+// MARK: - Sections
+
+private struct HeaderSection: View {
+    let fontSize: Double
+
+    var body: some View {
+        Section {
+            VStack(spacing: 12) {
+                Text("Welcome to the St. Julitta Family!")
+                    .font(.system(size: fontSize + 4, weight: .semibold))
+                    .multilineTextAlignment(.center)
+
+                Image("img")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 300, maxHeight: 300)
+
+                Text("Please fill out your information below so we can get to know you better.")
+                    .font(.system(size: fontSize))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        }
+        .formRowBackground()
+    }
+}
+
+private struct PersonalInfoSection: View {
+    @Binding var form: NewcomerFormData
+    let fontSize: Double
+
+    var body: some View {
+        Section(header: Text("Personal Information").font(.headline)) {
+            FormTextField("Full Name (Head of Household)", text: $form.name, fontSize: fontSize, capitalization: .words)
+            FormTextField("Address", text: $form.address, fontSize: fontSize, capitalization: .words)
+            PhoneField("Phone Number", phone: $form.phone, fontSize: fontSize)
+            FormTextField("Email Address", text: $form.email, fontSize: fontSize, capitalization:.none, keyboard: .emailAddress)
+        }
+        .formRowBackground()
+    }
+}
+
+private struct AdditionalInfoSection: View {
+    @Binding var gender: String
+    let fontSize: Double
+
+    var body: some View {
+        Section(header: Text("Additional Information").font(.headline)) {
+            Menu {
+                Button("Male") { gender = "Male" }
+                Button("Female") { gender = "Female" }
+            } label: {
+                HStack {
+                    Text("Gender")
+                        .font(.system(size: fontSize))
+                    Spacer()
+                    Text(gender.isEmpty ? "Select" : gender)
+                        .font(.system(size: fontSize))
+                        .foregroundColor(.secondary)
+                    Image(systemName: "chevron.down")
+                        .foregroundColor(.gray)
+                        .font(.system(size: 12))
+                }
+            }
+            .font(.system(size: fontSize))
+        }
+        .formRowBackground()
+    }
+}
+
+private struct FamilySection: View {
+    @Binding var form: NewcomerFormData
+    let fontSize: Double
+
+    var body: some View {
+        Section(header: Text("Family Information").font(.headline)) {
+            Toggle("Add Family Members", isOn: $form.includeFamily)
+                .font(.system(size: fontSize))
+                .onChange(of: form.includeFamily) { isOn in
+                    if isOn && form.familyMembers.isEmpty {
+                        form.familyMembers.append(FamilyMember())
+                    } else if !isOn {
+                        form.familyMembers.removeAll()
+                    }
+                }
+
+            if form.includeFamily {
+                ForEach(Array(form.familyMembers.enumerated()), id: \.element.id) { index, _ in
+                    FamilyMemberCard(
+                        member: $form.familyMembers[index],
+                        index: index,
+                        fontSize: fontSize,
+                        onRemove: { form.familyMembers.remove(at: index) }
+                    )
+                }
+
+                Button {
+                    form.familyMembers.append(FamilyMember())
+                } label: {
+                    Label("Add Family Member", systemImage: "plus.circle.fill")
+                }
+                .font(.system(size: fontSize, weight: .semibold))
             }
         }
+        .formRowBackground()
     }
-    
 }
 
-struct WebView: UIViewRepresentable {
+private struct SubmitSection: View {
+    let fontSize: Double
+    let onSubmit: () -> Void
+    @State private var showPrivacy = false
+
+    var body: some View {
+        Section {
+            Button(action: onSubmit) {
+                Text("Submit")
+                    .font(.system(size: fontSize, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
+            }
+
+            HStack {
+                Spacer()
+                Button("Privacy Policy") { showPrivacy = true }
+                    .font(.system(size: fontSize - 2))
+                Spacer()
+            }
+            .padding(.top, 4)
+        }
+        .formRowBackground()
+        .sheet(isPresented: $showPrivacy) {
+            SafariView(url: URL(string: "https://www.stjulittapearland.org/privacy-policy")!)
+                .ignoresSafeArea()
+        }
+    }
+}
+
+private struct SafariView: UIViewControllerRepresentable {
     let url: URL
-
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView()
-        return webView
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
     }
+    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
+}
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        let request = URLRequest(url: url)
-        webView.load(request)
+// MARK: - Reusable Components
+
+private struct FamilyMemberCard: View {
+    @Binding var member: FamilyMember
+    let index: Int
+    let fontSize: Double
+    let onRemove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Member \(index + 2)")
+                    .font(.system(size: fontSize, weight: .semibold))
+                Spacer()
+                Button(role: .destructive, action: onRemove) {
+                    Image(systemName: "minus.circle.fill")
+                        .foregroundColor(.red)
+                        .font(.system(size: 18))
+                }
+                .buttonStyle(.borderless)
+            }
+
+            FormTextField("Member Name", text: $member.name, fontSize: fontSize, capitalization: .words)
+            FormTextField("Age", text: $member.age, fontSize: fontSize, keyboard: .numberPad)
+
+            Menu {
+                Button("Spouse") { member.role = "Spouse" }
+                Button("Son") { member.role = "Son" }
+                Button("Daughter") { member.role = "Daughter" }
+                Button("Other") { member.role = "Other" }
+            } label: {
+                HStack {
+                    Text("Relationship")
+                        .font(.system(size: fontSize))
+                    Spacer()
+                    Text(member.role.isEmpty ? "Select" : member.role)
+                        .font(.system(size: fontSize))
+                        .foregroundColor(.secondary)
+                    Image(systemName: "chevron.down")
+                        .foregroundColor(.gray)
+                        .font(.system(size: 12))
+                }
+            }
+            .font(.system(size: fontSize))
+
+            PhoneField("Phone Number", phone: $member.phone, fontSize: fontSize)
+            FormTextField("Email", text: $member.email, fontSize: fontSize, capitalization: .none, keyboard: .emailAddress)
+        }
+        .padding()
+        .background(Color(.systemBackground))
+        .cornerRadius(10)
+        .padding(.vertical, 4)
     }
 }
 
-#Preview {
-    NewComers()
+private struct FormTextField: View {
+    let placeholder: String
+    @Binding var text: String
+    let fontSize: Double
+    var capitalization: UITextAutocapitalizationType = .sentences
+    var keyboard: UIKeyboardType = .default
+
+    init(_ placeholder: String, text: Binding<String>, fontSize: Double,
+         capitalization: UITextAutocapitalizationType = .sentences,
+         keyboard: UIKeyboardType = .default) {
+        self.placeholder = placeholder
+        self._text = text
+        self.fontSize = fontSize
+        self.capitalization = capitalization
+        self.keyboard = keyboard
+    }
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .font(.system(size: fontSize))
+            .keyboardType(keyboard)
+            .autocapitalization(capitalization)
+    }
+}
+
+private struct PhoneField: View {
+    let placeholder: String
+    @Binding var phone: String
+    let fontSize: Double
+
+    init(_ placeholder: String, phone: Binding<String>, fontSize: Double) {
+        self.placeholder = placeholder
+        self._phone = phone
+        self.fontSize = fontSize
+    }
+
+    var body: some View {
+        TextField(placeholder, text: $phone)
+            .font(.system(size: fontSize))
+            .keyboardType(.numberPad)
+            .onChange(of: phone) { newValue in
+                let formatted = formatPhoneNumber(newValue.filter(\.isNumber))
+                if phone != formatted { phone = formatted }
+            }
+    }
+
+    private func formatPhoneNumber(_ digits: String) -> String {
+        var result = ""
+        for (i, digit) in digits.enumerated() {
+            guard i < 10 else { break }
+            if i == 0 { result += "(" }
+            if i == 3 { result += ") " }
+            if i == 6 { result += "-" }
+            result.append(digit)
+        }
+        return result
+    }
+}
+
+// MARK: - Thank You Overlay
+
+private struct ThankYouOverlay: View {
+    let fontSize: Double
+    let onDismiss: () -> Void
+    @State private var appeared = false
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.4).ignoresSafeArea()
+
+            VStack(spacing: 20) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 60))
+                    .foregroundColor(.green)
+                    .scaleEffect(appeared ? 1 : 0.5)
+                    .animation(.spring(), value: appeared)
+
+                Text("Thank You!")
+                    .font(.system(size: fontSize + 6, weight: .bold))
+
+                Text("Your information has been submitted successfully.")
+                    .font(.system(size: fontSize))
+                    .multilineTextAlignment(.center)
+
+                Button("Go to Home", action: onDismiss)
+                    .font(.system(size: fontSize, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
+            }
+            .padding()
+            .background(Color(.systemBackground))
+            .cornerRadius(16)
+            .padding()
+        }
+        .transition(.opacity)
+        .onAppear { appeared = true }
+    }
+}
+
+// MARK: - Network
+
+private func submitForm(_ form: NewcomerFormData) {
+    guard let url = URL(string: "https://script.google.com/macros/s/AKfycbzbgVlopa6--O5DQ7ihuVXDDJrGFW8qv3XCliHqBTLh07r9a003aX83UWh8198ItPgf6Q/exec") else { return }
+
+    let familyData = form.familyMembers
+        .filter { !$0.name.isEmpty }
+        .map { ["name": $0.name, "age": $0.age, "role": $0.role, "email": $0.email, "phone": $0.phone] }
+
+    let payload: [String: Any] = [
+        "name": form.name,
+        "address": form.address,
+        "phone": form.phone,
+        "email": form.email,
+        "gender": form.gender,
+        "family": familyData
+    ]
+
+    guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
+
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    request.httpBody = body
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+    URLSession.shared.dataTask(with: request).resume()
+}
+
+// MARK: - Helpers
+
+private extension View {
+    func formRowBackground() -> some View {
+        self.listRowBackground(Color(.secondarySystemGroupedBackground))
+    }
+}
+
+private func hideKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }

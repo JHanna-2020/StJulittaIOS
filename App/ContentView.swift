@@ -6,17 +6,34 @@
 //
 
 import SwiftUI
+import UIKit
 import WebKit
+
+
 struct AppViewController: View {
     @State private var showLoading = true
     @AppStorage("theme") private var theme: String = "system"
 
+    private func prepareApp() async {
+        // Preload images concurrently using a task group — no artificial delay
+        await withTaskGroup(of: Void.self) { group in
+            let imageNames = ["nc", "cal", "sermons", "hymns", "com", "coc", "apps", "settings", "donation", "announcements"]
+            for name in imageNames {
+                group.addTask {
+                    _ = UIImage(named: name)
+                }
+            }
+        }
+    }
+
     var body: some View {
-        ZStack{
+        ZStack {
             if showLoading {
                 LoadingScreen()
                     .onAppear {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        guard showLoading else { return }
+                        Task {
+                            await prepareApp()
                             showLoading = false
                         }
                     }
@@ -29,254 +46,417 @@ struct AppViewController: View {
     }
 }
 
-struct LoadingScreen: View{
+struct LoadingScreen: View {
     @AppStorage("appFontSize") var appFontSize: Double = 16
-    var body: some View{
-        ZStack{
+    var body: some View {
+        ZStack {
+            Color.black
+
+            // Dark overlay for readability
+            LinearGradient(
+                gradient: Gradient(colors: [Color.black.opacity(0.6), Color.black.opacity(0.3)]),
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
             Image("img")
                 .resizable()
                 .scaledToFill()
+                .opacity(0.25)
                 .ignoresSafeArea()
-            VStack{
+
+            VStack(spacing: 20) {
+                Spacer()
+
                 Text("Welcome to St. Julitta")
-                    .foregroundStyle(Color.white)
-                    .font(.system(size: appFontSize + 15))
-                    .bold()
-                    .shadow(color: .black.opacity(0.7), radius: 3, x: 2, y: 2)
-                
+                    .foregroundColor(.white)
+                    .font(.system(size: appFontSize + 14, weight: .bold))
+                    .multilineTextAlignment(.center)
+                    .shadow(color: .black.opacity(0.8), radius: 4, x: 2, y: 2)
+
                 Image("cross")
                     .resizable()
                     .scaledToFit()
-                    .frame(width:200)
+                    .frame(width: 120)
+                    .padding(.vertical, 10)
+
                 Text("COC")
-                    .foregroundStyle(Color.white)
-                    .font(.system(size: appFontSize + 15))
-                    .bold()
-                    .shadow(color: .black.opacity(0.7), radius: 3, x: 2, y: 2)
+                    .foregroundColor(.white)
+                    .font(.system(size: appFontSize + 12, weight: .semibold))
+                    .shadow(color: .black.opacity(0.8), radius: 4, x: 2, y: 2)
 
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(.white)
-                    .scaleEffect(1.5)
-                    .padding(.top, 20)
-                
+                Spacer()
 
-    
+                VStack(spacing: 10) {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .tint(.white)
+                        .scaleEffect(1.4)
+
+                    Text("Loading...")
+                        .foregroundColor(.white.opacity(0.9))
+                        .font(.system(size: appFontSize))
+                }
+                .padding(.bottom, 40)
             }
-            
+            .padding()
         }
-       
-        
     }
 }
 
-struct ContentView: View {
-    @AppStorage("appFontSize") var appFontSize: Double = 16
-    var body: some View {
-        NavigationStack{
-            ScrollView {
-                ZStack{
-                    CrossBorder()
-                    
-                    VStack(spacing: 30) {
-                        Text("St. Julitta Coptic Orthodox Church")
-                            .font(.system(size: appFontSize + 10))
-                            .fontWeight(.bold)
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 40)
-                        
-                        LazyVGrid(
-                            columns: [
-                                GridItem(.flexible()),
-                                GridItem(.flexible())
-                            ],
-                            spacing: 30
-                        ) {
-                            
-                            
-                            NavigationLink{
-                                VStack{
-                                    ChurchCalendar()
-                                   
-                                }
-                            }
-                            label:{
-                                VStack{
-                                    Image("cal")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width:100, height:100)
-                                    Text("Church Calendar")
-                                        .font(.system(size: appFontSize))
-                                        .foregroundColor(.primary)
-                                }
-                            }
-                            NavigationLink{
-                                VStack{
-                                    Sermons()
+struct GridItemView: View {
+    let image: String
+    let title: String
+    let fontSize: Double
+    var isSystemImage: Bool = false
 
-                                }
-                            }
-                            label:{
-                                VStack{
-                                    Image("sermons")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width:100, height:100)
-                                    Text("Sermons")
-                                        .font(.system(size: appFontSize))
-                                        .foregroundColor(.primary)
-                                }
-                            }
-                            
-                            
-                            NavigationLink{
-                                VStack{
-                                    Donation()
-                                }
-                                
-                            }
-                            label:{
-                                VStack{
-                                    Image("img")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width:100, height:100)
-                                    
-                                    Text("Donation")
-                                        .font(.system(size: appFontSize))
-                                        .foregroundColor(.primary)
-                                }
-                            }
-                            
-                        
-                          
-                            NavigationLink{
-                                VStack{
-                                   Hymns()
-                                   
-                                }
-                            }
-                            label:{
-                                VStack{
-                                    Image("hymns")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width:100, height:100)
-                                    Text("Hymns Corner")
-                                        .font(.system(size: appFontSize))
-                                        .foregroundColor(.primary)
-                                }
-                            }
-                            
-                            NavigationLink{AppSettingsView()}
-                            label:{
-                                VStack{
-                                    Image("settings")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width:100, height:100)
-                                    Text("App Settings")
-                                        .font(.system(size: appFontSize))
-                                        .foregroundColor(.primary)
-                                }
-                            }
-                            
+    var body: some View {
+        VStack(spacing: 10) {
+            if isSystemImage {
+                Image(systemName: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 52, height: 52)
+                    .foregroundColor(.accentColor)
+            } else {
+                Image(image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 60, height: 60)
+            }
+
+            Text(title)
+                .font(.system(size: fontSize - 1, weight: .medium))
+                .foregroundColor(.primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+        }
+        .padding(.vertical, 16)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity)
+        .frame(height: 130)
+        .background(Color(.secondarySystemGroupedBackground))
+        .cornerRadius(16)
+        .shadow(color: .black.opacity(0.07), radius: 6, x: 0, y: 2)
+    }
+}
+
+// MARK: - Shared Tab Header
+
+private struct TabHeader: View {
+    @AppStorage("appFontSize") var appFontSize: Double = 16
+    var compact: Bool = false
+
+    var body: some View {
+        VStack(spacing: compact ? 4 : 6) {
+            Image("img")
+                .resizable()
+                .scaledToFill()
+                .frame(
+                    width: compact ? 70 : 200,
+                    height: compact ? 70 : 299
+                )
+                .clipShape(compact ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 20)))
+                .overlay(
+                    Group {
+                        if compact {
+                            Circle().stroke(Color.red, lineWidth: 2)
+                        } else {
+                            RoundedRectangle(cornerRadius: 20).stroke(Color.red, lineWidth: 3)
                         }
-                        .padding(.horizontal, 30)
-                        .padding(.bottom, 40)
                     }
-                    .padding(40)
+                )
+                .shadow(color: .black.opacity(0.2), radius: compact ? 4 : 10, x: 0, y: compact ? 2 : 5)
+                .padding(.bottom, compact ? 4 : 8)
+
+            Text("St. Julitta")
+                .font(.system(size: compact ? appFontSize + 4 : appFontSize + 14, weight: .bold))
+                .foregroundColor(.primary)
+            Text("Coptic Orthodox Church")
+                .font(.system(size: compact ? appFontSize - 2 : appFontSize + 2, weight: .regular))
+                .foregroundColor(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.top, compact ? 12 : 20)
+    }
+}
+
+// MARK: - ContentView (Tab Root)
+
+struct ContentView: View {
+    @StateObject private var notificationStore = NotificationStore()
+
+    var body: some View {
+        TabView {
+            ChurchTabView()
+                .environmentObject(notificationStore)
+                .tabItem {
+                    Label("Church", systemImage: "building.columns")
+                }
+            MediaTabView()
+                .tabItem {
+                    Label("Media", systemImage: "music.note.list")
+                }
+            PersonalTabView()
+                .tabItem {
+                    Label("Personal", systemImage: "person.crop.circle")
+                }
+            SettingsTabView()
+                .tabItem {
+                    Label("Settings", systemImage: "gearshape")
+                }
+        }
+    }
+}
+
+// MARK: - Church Tab
+
+private struct ChurchTabView: View {
+    @AppStorage("appFontSize") var appFontSize: Double = 16
+    @State private var showUI = false
+    @State private var showMapsSheet = false
+    @State private var showCopiedToast = false
+    @EnvironmentObject var notificationStore: NotificationStore
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                ZStack {
+                    VStack(spacing: 24) {
+                        TabHeader()
+
+                        if showUI {
+                            LazyVGrid(
+                                columns: [GridItem(.adaptive(minimum: 150), spacing: 16)],
+                                spacing: 16
+                            ) {
+                                NavigationLink { Announcements().environmentObject(notificationStore) } label: {
+                                    ZStack(alignment: .topTrailing) {
+                                        GridItemView(image: "announcements", title: "Announcements", fontSize: appFontSize)
+                                        if notificationStore.unreadCount > 0 {
+                                            Text("\(notificationStore.unreadCount)")
+                                                .font(.system(size: 12, weight: .bold))
+                                                .foregroundColor(.white)
+                                                .padding(5)
+                                                .background(Color.red)
+                                                .clipShape(Circle())
+                                                .offset(x: 6, y: -6)
+                                        }
+                                    }
+                                }
+                                NavigationLink { ChurchCalendar() } label: {
+                                    GridItemView(image: "cal", title: "Church Calendar", fontSize: appFontSize)
+                                }
+                                NavigationLink { NewComersForm() } label: {
+                                    GridItemView(image: "nc", title: "New Members", fontSize: appFontSize)
+                                }
+                                NavigationLink { SignalGroup() } label: {
+                                    GridItemView(image: "com", title: "Signal Group", fontSize: appFontSize)
+                                }
+                                NavigationLink { About() } label: {
+                                    GridItemView(image: "coc", title: "About", fontSize: appFontSize)
+                                }
+                                NavigationLink { Donation() } label: {
+                                    GridItemView(image: "donation", title: "Donation", fontSize: appFontSize)
+                                }
+                            }
+                            .padding(.bottom, 16)
+                        }
+
+                        Button {
+                            showMapsSheet = true
+                        } label: {
+                            (
+                                Text("Service Location: ")
+                                    .foregroundColor(.primary)
+                                +
+                                Text("2539 Zapalac Rd, Pearland, TX 77581")
+                                    .foregroundColor(Color(UIColor.systemBlue))
+                                    .underline()
+                            )
+                            .font(.system(size: appFontSize - 2))
+                            .multilineTextAlignment(.center)
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 32)
+                        .confirmationDialog("Get Directions", isPresented: $showMapsSheet, titleVisibility: .visible) {
+                            Button("Apple Maps") {
+                                let query = "2539+Zapalac+Rd,+Pearland,+TX+77581"
+                                if let url = URL(string: "maps://?address=\(query)") {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            Button("Google Maps") {
+                                let query = "2539+Zapalac+Rd,+Pearland,+TX+77581"
+                                if let url = URL(string: "https://maps.google.com/?q=\(query)") {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            Button("Copy Address") {
+                                UIPasteboard.general.string = "2539 Zapalac Rd, Pearland, TX 77581"
+                                showCopiedToast = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                                    showCopiedToast = false
+                                }
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        }
+                    }
+                    .padding(.horizontal, 20)
                 }
             }
             .scrollIndicators(.hidden)
-        }
-    }
-        
-
-        
-        struct CrossBorder: View {
-            var body: some View {
-                GeometryReader { geo in
-                    ZStack {
-                        
-                        // Top border
-                        HStack(spacing: 8) {
-                            ForEach(0..<min(Int(geo.size.width / 24), 30), id: \.self) { _ in
-                                Image("cross")
-                                    .resizable()
-                                    .renderingMode(.template)
-                                    .foregroundColor(.red)
-                                    .frame(width: 16, height: 16)
-                                    
-                            }
-                        }
-                        .frame(maxHeight: .infinity, alignment: .top)
-
-                        // Bottom border
-                        HStack(spacing: 8) {
-                            ForEach(0..<min(Int(geo.size.width / 24), 30), id: \.self) { _ in
-                                Image("cross")
-                                    .resizable()
-                                    .renderingMode(.template)
-                                    .foregroundColor(.red)
-                                    .frame(width: 16, height: 16)
-                            }
-                        }
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-
-                        // Left border
-                        VStack(spacing: 8) {
-                            ForEach(0..<min(Int(geo.size.height / 24), 50), id: \.self) { _ in
-                                Image("cross")
-                                    .resizable()
-                                    .renderingMode(.template)
-                                    .foregroundColor(.red)
-                                    .frame(width: 16, height: 16)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        // Right border
-                        VStack(spacing: 8) {
-                            ForEach(0..<min(Int(geo.size.height / 24), 50), id: \.self) { _ in
-                                Image("cross")
-                                    .resizable()
-                                    .renderingMode(.template)
-                                    .foregroundColor(.red)
-                                    .frame(width: 16, height: 16)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    .drawingGroup()
-                    .ignoresSafeArea()
+            .background(Color(.systemGroupedBackground))
+            .overlay(alignment: .bottom) {
+                if showCopiedToast {
+                    Text("Address copied to clipboard")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .cornerRadius(16)
+                        .shadow(color: .black.opacity(0.07), radius: 6, x: 0, y: 2)
+                        .padding(.bottom, 32)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .animation(.easeInOut(duration: 0.3), value: showCopiedToast)
                 }
-                .allowsHitTesting(false)
+            }
+            .onAppear {
+                notificationStore.startListening()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    showUI = true
+                }
             }
         }
+    }
+}
 
-        struct ThemeSettingsView: View {
-            @AppStorage("theme") private var theme: String = "system"
+// MARK: - Media Tab
 
-            var body: some View {
-                Form {
-                    Section(header: Text("Appearance")) {
+private struct MediaTabView: View {
+    @AppStorage("appFontSize") var appFontSize: Double = 16
+    @State private var showUI = false
 
-                        Picker("Theme", selection: $theme) {
-                            Text("System").tag("system")
-                            Text("Light").tag("light")
-                            Text("Dark").tag("dark")
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    TabHeader(compact: true)
+
+                    if showUI {
+                        Text("Media")
+                            .font(.system(size: appFontSize + 10, weight: .bold))
+                            .foregroundColor(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                            .padding(.top, 4)
+
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 150), spacing: 16)],
+                            spacing: 16
+                        ) {
+                            NavigationLink { Recordings() } label: {
+                                GridItemView(image: "sermons", title: "Recordings", fontSize: appFontSize)
+                            }
+                            NavigationLink { Hymns() } label: {
+                                GridItemView(image: "hymns", title: "Hymns Corner", fontSize: appFontSize)
+                            }
+                            NavigationLink { ResourcesView() } label: {
+                                GridItemView(image: "apps", title: "Resources", fontSize: appFontSize)
+                            }
                         }
-                        .pickerStyle(.segmented)
-
+                        .padding(.bottom, 32)
                     }
                 }
-                .navigationTitle("App Settings")
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+            .background(Color(.systemGroupedBackground))
+            .onAppear {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    showUI = true
+                }
             }
         }
-        
-        #Preview {
-            AppViewController()
+    }
+}
+
+// MARK: - Personal Tab
+
+private struct PersonalTabView: View {
+    @AppStorage("appFontSize") var appFontSize: Double = 16
+    @State private var showUI = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    TabHeader(compact: true)
+
+                    if showUI {
+                        Text("Personal")
+                            .font(.system(size: appFontSize + 10, weight: .bold))
+                            .foregroundColor(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                            .padding(.top, 4)
+
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 150), spacing: 16)],
+                            spacing: 16
+                        ) {
+                            NavigationLink { RemindersView() } label: {
+                                GridItemView(image: "alarm", title: "Reminders", fontSize: appFontSize, isSystemImage: true)
+                            }
+                        }
+                        .padding(.bottom, 32)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+            .background(Color(.systemGroupedBackground))
+            .onAppear {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    showUI = true
+                }
+            }
         }
     }
+}
+
+// MARK: - Settings Tab
+
+private struct SettingsTabView: View {
+    var body: some View {
+        NavigationStack {
+            AppSettingsView()
+        }
+    }
+}
+
+// MARK: - Theme Settings (used by AppSettingsView)
+
+struct ThemeSettingsView: View {
+    @AppStorage("theme") private var theme: String = "system"
+
+    var body: some View {
+        Form {
+            Section(header: Text("Appearance")) {
+                Picker("Theme", selection: $theme) {
+                    Text("System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        .navigationTitle("App Settings")
+    }
+}
+
+#Preview {
+    AppViewController()
+}

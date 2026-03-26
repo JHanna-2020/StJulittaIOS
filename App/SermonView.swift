@@ -25,7 +25,7 @@ struct SermonView: View {
             }
             .padding(.top)
         }
-        .navigationTitle("Sermon")
+        .navigationTitle("Recording")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

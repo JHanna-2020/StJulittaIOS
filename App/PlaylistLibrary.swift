@@ -11,20 +11,22 @@ struct PlaylistLibrary {
 
     static let sermonPlaylists: [YouTubePlaylist] = [
         YouTubePlaylist(
-            title: "Sunday Sermons",
-            playlistId: Config.sundaysermonspl
+            title: "Sunday Liturgies",
+            playlistId: Config.sundayservicespl
         ),
         YouTubePlaylist(
-            title: "Bible Study",
+            title: "Vespers and Bible Study",
             playlistId: Config.biblestudypl
         ),
         YouTubePlaylist(
             title: "Orthodox Faith Meeting",
             playlistId: Config.orthodoxfaithpl
-        )
+        ),
+        YouTubePlaylist(title: "Holy Week 2026", playlistId: Config.HolyWeek26)
 
         
 
     ]
 
 }
+

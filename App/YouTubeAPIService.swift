@@ -6,12 +6,13 @@ class YouTubeAPIService: ObservableObject {
     @Published var videos: [YouTubeVideo] = []
     var nextPageToken: String? = nil
     var isLoading = false
-    let apiKey = Config.youtubeAPIKey
     let playlistId: String
+    private var apiKey: String? = nil
     
     init(playlistId: String) {
         self.playlistId = playlistId
     }
+    
     func fetchVideos() {
         
         // Prevent multiple simultaneous requests
@@ -22,18 +23,29 @@ class YouTubeAPIService: ObservableObject {
         
         isLoading = true
         
-        var urlString = "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=\(playlistId)&key=\(apiKey)"
+        var endpoint = "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=\(playlistId)"
         
         if let token = nextPageToken {
-            urlString += "&pageToken=\(token)"
+            endpoint += "&pageToken=\(token)"
         }
-        
-        guard let url = URL(string: urlString) else {
+
+        guard let url = URL(string: "https://api.media-d35.workers.dev/") else {
             isLoading = false
             return
         }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let body: [String: Any] = [
+            "service": "youtube",
+            "endpoint": endpoint
+        ]
+
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         
-        URLSession.shared.dataTask(with: url) { data, response, error in
+        URLSession.shared.dataTask(with: request) { data, response, error in
             
             guard let data = data else {
                 DispatchQueue.main.async { self.isLoading = false }
@@ -93,7 +105,9 @@ class YouTubeAPIService: ObservableObject {
                 }
                 
             } catch {
+                #if DEBUG
                 print(error)
+                #endif
                 DispatchQueue.main.async {
                     self.isLoading = false
                 }

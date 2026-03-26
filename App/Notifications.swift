@@ -5,17 +5,11 @@
 //  Created by John Hanna on 3/21/26.
 //
 
-
-//
-//  Notifications.swift
-//  App
-//
-
 import SwiftUI
-import Firebase
 import FirebaseAuth
+import FirebaseFirestore
 import FirebaseMessaging
-import FirebaseFunctions
+import FirebaseCore
 import UserNotifications
 
 // MARK: - App Delegate (Push Notifications Setup)
@@ -27,9 +21,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         FirebaseApp.configure()
 
         UNUserNotificationCenter.current().delegate = self
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
-            print("Notification permission granted:", granted)
-        }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
 
         application.registerForRemoteNotifications()
         Messaging.messaging().delegate = self
@@ -39,15 +31,31 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        Messaging.messaging().apnsToken = deviceToken
+        #if DEBUG
+        Messaging.messaging().setAPNSToken(deviceToken, type: .sandbox)
+        #else
+        Messaging.messaging().setAPNSToken(deviceToken, type: .prod)
+        #endif
+    }
+
+    func application(_ application: UIApplication,
+                     didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        print("❌ APNs registration failed: \(error)")
     }
 
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
-        print("FCM Token:", fcmToken ?? "")
-
-        // Subscribe all users to topic
-        Messaging.messaging().subscribe(toTopic: "allUsers")
+        let enabled = UserDefaults.standard.object(forKey: "announcementNotificationsEnabled") as? Bool ?? true
+        if enabled {
+            Messaging.messaging().subscribe(toTopic: "allUsers") { error in
+                if let error = error {
+                    print("❌ Topic subscription failed: \(error)")
+                } else {
+                    print("✅ Subscribed to allUsers topic")
+                }
+            }
+        }
     }
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
@@ -57,39 +65,126 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     }
 }
 
+
 // MARK: - Admin Login View
+
 struct AdminLoginView: View {
+    @AppStorage("appFontSize") private var fontSize: Double = 16
     @State private var email = ""
     @State private var password = ""
     @State private var isLoggedIn = false
     @State private var errorMessage = ""
+    @State private var isLoading = false
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("Admin Login").font(.title)
-
-            TextField("Email", text: $email)
-                .textFieldStyle(.roundedBorder)
-
-            SecureField("Password", text: $password)
-                .textFieldStyle(.roundedBorder)
-
-            Button("Login") {
-                login()
-            }
-
-            Text(errorMessage)
-                .foregroundColor(.red)
-
+        Group {
             if isLoggedIn {
-                AdminNotificationView()
+                AdminNotificationView(onLogout: {
+                    try? Auth.auth().signOut()
+                    isLoggedIn = false
+                })
+            } else {
+                loginForm
             }
         }
-        .padding()
+        .navigationTitle("Priest Access")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if Auth.auth().currentUser != nil {
+                isLoggedIn = true
+            }
+        }
     }
 
-    func login() {
-        Auth.auth().signIn(withEmail: email, password: password) { result, error in
+    private var loginForm: some View {
+        ScrollView {
+            VStack(spacing: 28) {
+
+                // Icon
+                VStack(spacing: 10) {
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 52))
+                        .foregroundColor(.accentColor)
+                    Text("Admin Sign In")
+                        .font(.system(size: fontSize + 4, weight: .bold))
+                        .font(.system(size: fontSize - 2))
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 16)
+
+                // Fields
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Email")
+                            .font(.system(size: fontSize - 2, weight: .medium))
+                            .foregroundColor(.secondary)
+                        TextField("admin@stjulittapearland.org", text: $email)
+                            .font(.system(size: fontSize))
+                            .keyboardType(.emailAddress)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+                            .padding(12)
+                            .background(Color(.secondarySystemGroupedBackground))
+                            .cornerRadius(10)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Password")
+                            .font(.system(size: fontSize - 2, weight: .medium))
+                            .foregroundColor(.secondary)
+                        SecureField("Password", text: $password)
+                            .font(.system(size: fontSize))
+                            .padding(12)
+                            .background(Color(.secondarySystemGroupedBackground))
+                            .cornerRadius(10)
+                    }
+
+                    if !errorMessage.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundColor(.red)
+                                .font(.system(size: 14))
+                            Text(errorMessage)
+                                .font(.system(size: fontSize - 2))
+                                .foregroundColor(.red)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 2)
+                    }
+                }
+
+                // Sign in button
+                Button(action: login) {
+                    Group {
+                        if isLoading {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .tint(.white)
+                        } else {
+                            Text("Sign In")
+                                .font(.system(size: fontSize, weight: .semibold))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 50)
+                    .background(Color.accentColor)
+                    .foregroundColor(.white)
+                    .cornerRadius(12)
+                }
+                .disabled(email.isEmpty || password.isEmpty || isLoading)
+                .opacity((email.isEmpty || password.isEmpty) ? 0.5 : 1)
+            }
+            .padding(24)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private func login() {
+        errorMessage = ""
+        isLoading = true
+        Auth.auth().signIn(withEmail: email, password: password) { _, error in
+            isLoading = false
             if let error = error {
                 errorMessage = error.localizedDescription
             } else {
@@ -99,61 +194,488 @@ struct AdminLoginView: View {
     }
 }
 
-// MARK: - Send Notification View
+
+// MARK: - Admin Notification View
+
 struct AdminNotificationView: View {
+    @AppStorage("appFontSize") private var fontSize: Double = 16
+    let onLogout: () -> Void
+
     @State private var message = ""
-    @State private var status = ""
-    private let functions = Functions.functions()
+    @State private var sendState: SendState = .idle
+    @State private var showLogoutConfirm = false
+    @State private var recentAnnouncements: [SentAnnouncement] = []
 
-    
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("Send Notification")
-                .font(.title)
+    private let maxChars = 300
 
-            TextField("Enter message", text: $message)
-                .textFieldStyle(.roundedBorder)
-
-            Button("Send Notification") {
-                sendNotification()
-            }
-
-            Text(status)
-                .foregroundColor(.gray)
-
-            Button("Test Notification") {
-                NotificationTester.sendTestNotification(
-                    title: "St. Julitta Church",
-                    body: "This is a test announcement"
-                )
-            }
-        }
-        .padding()
+    enum SendState {
+        case idle, sending, success, failure(String)
     }
 
-    func sendNotification() {
-        guard !message.isEmpty else {
-            status = "Message cannot be empty"
-            return
-        }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
 
-        // Firebase call (will fully work once APNs is set up)
-        functions.httpsCallable("sendNotification").call(["message": message]) { result, error in
-            DispatchQueue.main.async {
-                if let error = error {
-                    status = "Error: \(error.localizedDescription)"
-                } else {
-                    status = "Sent ✅"
+                // Who's logged in
+                if let user = Auth.auth().currentUser {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundColor(.green)
+                        Text("Signed in as \(user.email ?? "admin")")
+                            .font(.system(size: fontSize - 2))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                    }
+                    .padding(14)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .cornerRadius(10)
+                }
+
+                // Compose card
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("New Announcement", systemImage: "bell.badge.fill")
+                        .font(.system(size: fontSize + 1, weight: .semibold))
+
+                    ZStack(alignment: .topLeading) {
+                        if message.isEmpty {
+                            Text("Type your announcement here…")
+                                .font(.system(size: fontSize))
+                                .foregroundColor(Color(.placeholderText))
+                                .padding(EdgeInsets(top: 10, leading: 6, bottom: 0, trailing: 6))
+                        }
+                        TextEditor(text: $message)
+                            .font(.system(size: fontSize))
+                            .frame(minHeight: 120)
+                            .onChange(of: message) { val in
+                                if val.count > maxChars { message = String(val.prefix(maxChars)) }
+                            }
+                    }
+                    .padding(6)
+                    .background(Color(.systemGroupedBackground))
+                    .cornerRadius(10)
+
+                    HStack {
+                        Text("\(message.count)/\(maxChars)")
+                            .font(.system(size: fontSize - 3))
+                            .foregroundColor(message.count > maxChars - 20 ? .orange : .secondary)
+                        Spacer()
+                    }
+
+                    // Status feedback
+                    switch sendState {
+                    case .success:
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                            Text("Announcement sent to all members.")
+                                .font(.system(size: fontSize - 1))
+                                .foregroundColor(.green)
+                        }
+                    case .failure(let msg):
+                        HStack(spacing: 8) {
+                            Image(systemName: "xmark.circle.fill").foregroundColor(.red)
+                            Text(msg)
+                                .font(.system(size: fontSize - 1))
+                                .foregroundColor(.red)
+                        }
+                    default:
+                        EmptyView()
+                    }
+
+                    // Send button
+                    Button(action: send) {
+                        Group {
+                            if case .sending = sendState {
+                                ProgressView().progressViewStyle(.circular).tint(.white)
+                            } else {
+                                Label("Send to All Members", systemImage: "paperplane.fill")
+                                    .font(.system(size: fontSize, weight: .semibold))
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(message.trimmingCharacters(in: .whitespaces).isEmpty ? Color.gray : Color.accentColor)
+                        .foregroundColor(.white)
+                        .cornerRadius(12)
+                    }
+                    .disabled(message.trimmingCharacters(in: .whitespaces).isEmpty || {
+                        if case .sending = sendState { return true }
+                        return false
+                    }())
+                }
+                .padding(18)
+                .background(Color(.secondarySystemGroupedBackground))
+                .cornerRadius(14)
+                .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+
+                // Recent announcements
+                if !recentAnnouncements.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Recent Announcements")
+                            .font(.system(size: fontSize, weight: .semibold))
+                            .padding(.horizontal, 4)
+
+                        ForEach(recentAnnouncements) { item in
+                            SwipeableAnnouncementRow(
+                                item: item,
+                                fontSize: fontSize,
+                                onResend: {
+                                    message = item.message
+                                    sendState = .idle
+                                },
+                                onDelete: { deleteAnnouncement(item) }
+                            )
+                        }
+                    }
+                }
+
+                // Manage playlists
+                NavigationLink {
+                    AdminPlaylistView()
+                } label: {
+                    Label("Manage Playlists", systemImage: "music.note.list")
+                        .font(.system(size: fontSize))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .foregroundColor(.primary)
+                        .cornerRadius(12)
+                }
+
+                // Sign out
+                Button(role: .destructive) {
+                    showLogoutConfirm = true
+                } label: {
+                    Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: fontSize))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .foregroundColor(.red)
+                        .cornerRadius(12)
+                }
+                .confirmationDialog("Sign out of admin access?", isPresented: $showLogoutConfirm, titleVisibility: .visible) {
+                    Button("Sign Out", role: .destructive, action: onLogout)
+                    Button("Cancel", role: .cancel) {}
+                }
+            }
+            .padding(20)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Send Announcement")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: loadRecent)
+    }
+
+    private func send() {
+        let trimmed = message.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+
+        sendState = .sending
+
+        guard let url = URL(string: "https://api.media-d35.workers.dev") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        Task {
+            do {
+                guard let user = Auth.auth().currentUser else {
+                    DispatchQueue.main.async {
+                        sendState = .failure("Not logged in")
+                    }
+                    return
+                }
+
+                let token = try await user.getIDToken()
+
+                let body: [String: Any] = [
+                    "service": "notify",
+                    "message": trimmed,
+                    "token": token
+                ]
+
+                req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+                URLSession.shared.dataTask(with: req) { data, response, error in
+                    DispatchQueue.main.async {
+                        if let error = error {
+                            sendState = .failure(error.localizedDescription)
+                            return
+                        }
+
+                        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                        if status == 200 {
+                            sendState = .success
+                            message = ""
+                            Firestore.firestore().collection("notifications").addDocument(data: [
+                                "message": trimmed,
+                                "timestamp": FieldValue.serverTimestamp()
+                            ])
+                            loadRecent()
+                        } else {
+                            if let data = data, let responseString = String(data: data, encoding: .utf8) {
+                                sendState = .failure("\(responseString) (\(status))")
+                            } else {
+                                sendState = .failure("Failed to send (status \(status))")
+                            }
+                        }
+                    }
+                }.resume()
+
+            } catch {
+                DispatchQueue.main.async {
+                    sendState = .failure(error.localizedDescription)
                 }
             }
         }
 
-        // Local simulation for testing now
-        NotificationTester.sendTestNotification(
-            title: "St. Julitta Church",
-            body: message
-        )
+        return
+    }
 
-        message = ""
+    private func deleteAnnouncement(_ item: SentAnnouncement) {
+        Firestore.firestore().collection("notifications").document(item.id).delete { error in
+            if error == nil {
+                recentAnnouncements.removeAll { $0.id == item.id }
+            }
+        }
+    }
+
+    private func loadRecent() {
+        Firestore.firestore()
+            .collection("notifications")
+            .order(by: "timestamp", descending: true)
+            .limit(to: 5)
+            .getDocuments { snapshot, _ in
+                guard let snapshot else { return }
+                recentAnnouncements = snapshot.documents.compactMap { doc in
+                    guard let msg = doc["message"] as? String,
+                          let ts = doc["timestamp"] as? Timestamp else { return nil }
+                    return SentAnnouncement(id: doc.documentID, message: msg, timestamp: ts.dateValue())
+                }
+            }
+    }
+}
+
+struct SwipeableAnnouncementRow: View {
+    let item: SentAnnouncement
+    let fontSize: Double
+    let onResend: () -> Void
+    let onDelete: () -> Void
+
+    @State private var offset: CGFloat = 0
+    private let threshold: CGFloat = 80
+
+    var body: some View {
+        ZStack {
+            // Resend background (swipe right)
+            if offset > 0 {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.accentColor)
+                    .overlay(
+                        Label("Resend", systemImage: "arrow.clockwise")
+                            .foregroundColor(.white)
+                            .font(.system(size: 13, weight: .semibold))
+                            .padding(.leading, 16),
+                        alignment: .leading
+                    )
+            }
+            // Delete background (swipe left)
+            if offset < 0 {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.red)
+                    .overlay(
+                        Label("Delete", systemImage: "trash")
+                            .foregroundColor(.white)
+                            .font(.system(size: 13, weight: .semibold))
+                            .padding(.trailing, 16),
+                        alignment: .trailing
+                    )
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.message)
+                    .font(.system(size: fontSize - 1))
+                    .foregroundColor(.primary)
+                Text(item.timestamp.formatted(date: .abbreviated, time: .shortened))
+                    .font(.system(size: fontSize - 3))
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(Color(.secondarySystemGroupedBackground))
+            .cornerRadius(10)
+            .offset(x: offset)
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        offset = value.translation.width
+                    }
+                    .onEnded { value in
+                        let translation = value.translation.width
+                        if translation > threshold {
+                            withAnimation(.easeOut(duration: 0.2)) { offset = 0 }
+                            onResend()
+                        } else if translation < -threshold {
+                            withAnimation(.easeOut(duration: 0.25)) { offset = -400 }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { onDelete() }
+                        } else {
+                            withAnimation(.spring()) { offset = 0 }
+                        }
+                    }
+            )
+        }
+        .clipped()
+    }
+}
+
+struct SentAnnouncement: Identifiable {
+    let id: String
+    let message: String
+    let timestamp: Date
+}
+
+// MARK: - Admin Playlist View
+
+struct AdminPlaylistView: View {
+    @AppStorage("appFontSize") private var fontSize: Double = 16
+    @StateObject private var store = PlaylistStore()
+
+    @State private var title = ""
+    @State private var urlString = ""
+    @State private var imageURLString = ""
+    @State private var errorMessage = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+
+                // Add new playlist card
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("Add Playlist", systemImage: "plus.circle.fill")
+                        .font(.system(size: fontSize + 1, weight: .semibold))
+
+                    VStack(spacing: 10) {
+                        TextField("Playlist Title", text: $title)
+                            .font(.system(size: fontSize))
+                            .padding(12)
+                            .background(Color(.systemGroupedBackground))
+                            .cornerRadius(10)
+
+                        TextField("YouTube Playlist URL", text: $urlString)
+                            .font(.system(size: fontSize))
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+                            .padding(12)
+                            .background(Color(.systemGroupedBackground))
+                            .cornerRadius(10)
+
+                        TextField("Thumbnail Image URL (optional)", text: $imageURLString)
+                            .font(.system(size: fontSize))
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+                            .padding(12)
+                            .background(Color(.systemGroupedBackground))
+                            .cornerRadius(10)
+                    }
+
+                    if !errorMessage.isEmpty {
+                        Text(errorMessage)
+                            .font(.system(size: fontSize - 2))
+                            .foregroundColor(.red)
+                    }
+
+                    Button(action: addPlaylist) {
+                        Text("Add Playlist")
+                            .font(.system(size: fontSize, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(title.isEmpty || urlString.isEmpty ? Color.gray : Color.accentColor)
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                    .disabled(title.isEmpty || urlString.isEmpty)
+                }
+                .padding(18)
+                .background(Color(.secondarySystemGroupedBackground))
+                .cornerRadius(14)
+                .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+
+                // Current dynamic playlists
+                if !store.dynamicPlaylists.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Added Playlists")
+                            .font(.system(size: fontSize, weight: .semibold))
+                            .padding(.horizontal, 4)
+
+                        ForEach(store.dynamicPlaylists) { playlist in
+                            HStack(spacing: 12) {
+                                if let imageURL = playlist.imageURL, let url = URL(string: imageURL) {
+                                    AsyncImage(url: url) { image in
+                                        image.resizable().scaledToFill()
+                                    } placeholder: {
+                                        ProgressView()
+                                    }
+                                    .frame(width: 48, height: 48)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(playlist.title)
+                                        .font(.system(size: fontSize - 1, weight: .medium))
+                                    Text(playlist.playlistId)
+                                        .font(.system(size: fontSize - 3))
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Button(role: .destructive) {
+                                    store.delete(playlist)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .foregroundColor(.red)
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                            .padding(14)
+                            .background(Color(.secondarySystemGroupedBackground))
+                            .cornerRadius(10)
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Manage Playlists")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { store.load() }
+    }
+
+    private func addPlaylist() {
+        errorMessage = ""
+        guard let playlistId = extractPlaylistId(from: urlString) else {
+            errorMessage = "Could not find a playlist ID in that URL."
+            return
+        }
+        let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
+        let imageURL = imageURLString.trimmingCharacters(in: .whitespaces)
+        store.add(title: trimmedTitle, playlistId: playlistId, imageURL: imageURL.isEmpty ? nil : imageURL)
+        title = ""
+        urlString = ""
+        imageURLString = ""
+    }
+
+    private func reset() {
+        title = ""
+        urlString = ""
+        imageURLString = ""
+    }
+
+    private func extractPlaylistId(from urlString: String) -> String? {
+        guard let url = URL(string: urlString),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let listItem = components.queryItems?.first(where: { $0.name == "list" }) else { return nil }
+        return listItem.value
     }
 }
