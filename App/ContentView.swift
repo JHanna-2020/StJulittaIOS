@@ -186,26 +186,33 @@ private struct TabHeader: View {
 
 struct ContentView: View {
     @StateObject private var notificationStore = NotificationStore()
+    @StateObject private var networkMonitor = NetworkMonitor()
 
     var body: some View {
-        TabView {
-            ChurchTabView()
-                .environmentObject(notificationStore)
-                .tabItem {
-                    Label("Church", systemImage: "building.columns")
-                }
-            MediaTabView()
-                .tabItem {
-                    Label("Media", systemImage: "music.note.list")
-                }
-            PersonalTabView()
-                .tabItem {
-                    Label("Personal", systemImage: "person.crop.circle")
-                }
-            SettingsTabView()
-                .tabItem {
-                    Label("Settings", systemImage: "gearshape")
-                }
+        ZStack(alignment: .top) {
+            TabView {
+                ChurchTabView()
+                    .environmentObject(notificationStore)
+                    .tabItem {
+                        Label("Church", systemImage: "building.columns")
+                    }
+                MediaTabView()
+                    .tabItem {
+                        Label("Media", systemImage: "music.note.list")
+                    }
+                PersonalTabView()
+                    .tabItem {
+                        Label("Personal", systemImage: "person.crop.circle")
+                    }
+                SettingsTabView()
+                    .tabItem {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+            }
+
+            if networkMonitor.isOffline {
+                OfflineBanner()
+            }
         }
     }
 }
