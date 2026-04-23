@@ -23,6 +23,7 @@ struct Socials: View {
         SocialLink(title: "Facebook",  subtitle: "Like our page for updates",       icon: "hand.thumbsup.fill",  color: .blue,   url: "https://www.facebook.com/StJulittaPearland"),
         SocialLink(title: "Instagram", subtitle: "Follow us on Instagram",          icon: "camera.fill",         color: .purple, url: "https://www.instagram.com/st.julittachurchpearlandtx/"),
         SocialLink(title: "Website",   subtitle: "Visit our church website",        icon: "globe",               color: .teal,   url: "https://www.stjulittapearland.org"),
+        SocialLink(title: "Diocese",   subtitle: "Coptic Orthodox Diocese of the Southern US", icon: "cross.fill", color: .orange, url: "https://suscopts.org/"),
     ]
 
     var body: some View {

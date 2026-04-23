@@ -86,6 +86,21 @@ struct About: View {
                     ],
                     fontSize: appFontSize
                 )
+
+                // MARK: Diocese Website
+                VStack(spacing: 6) {
+                    Text("For more information visit:")
+                        .font(.system(size: appFontSize - 1))
+                        .foregroundColor(.secondary)
+                    Button("suscopts.org") {
+                        if let url = URL(string: "https://suscopts.org/") {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .font(.system(size: appFontSize - 1, weight: .medium))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 8)
             }
             .padding(16)
         }
