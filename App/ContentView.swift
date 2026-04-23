@@ -8,6 +8,41 @@
 import SwiftUI
 import UIKit
 import WebKit
+import Network
+
+// MARK: - Network Monitor
+
+class NetworkMonitor: ObservableObject {
+    @Published var isOffline = false
+
+    private let monitor = NWPathMonitor()
+    private let queue = DispatchQueue(label: "NetworkMonitor")
+
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            DispatchQueue.main.async {
+                self?.isOffline = path.status != .satisfied
+            }
+        }
+        monitor.start(queue: queue)
+    }
+}
+
+// MARK: - Offline Banner
+
+struct OfflineBanner: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "wifi.slash")
+            Text("No connection — showing cached content")
+                .font(.footnote)
+        }
+        .foregroundColor(.white)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(Color.orange)
+    }
+}
 
 
 struct AppViewController: View {
