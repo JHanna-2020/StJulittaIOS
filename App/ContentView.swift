@@ -161,9 +161,9 @@ private struct TabHeader: View {
                 .overlay(
                     Group {
                         if compact {
-                            Circle().stroke(Color.red, lineWidth: 2)
+                            Circle().stroke(Color.red, lineWidth: 1)
                         } else {
-                            RoundedRectangle(cornerRadius: 20).stroke(Color.red, lineWidth: 3)
+                            RoundedRectangle(cornerRadius: 20).stroke(Color.red, lineWidth: 1.5)
                         }
                     }
                 )
@@ -218,6 +218,22 @@ private struct ChurchTabView: View {
     @State private var showMapsSheet = false
     @State private var showCopiedToast = false
     @EnvironmentObject var notificationStore: NotificationStore
+    @StateObject private var calendarService = CalendarService()
+
+    private var nextEvent: CalendarEvent? {
+        let formatter = ISO8601DateFormatter()
+        let now = Date()
+        return calendarService.events
+            .compactMap { event -> (CalendarEvent, Date)? in
+                guard let dt = event.start.dateTime,
+                      let date = formatter.date(from: dt) ?? ISO8601DateFormatter().date(from: dt)
+                else { return nil }
+                return (event, date)
+            }
+            .filter { $0.1 > now }
+            .min(by: { $0.1 < $1.1 })?
+            .0
+    }
 
     var body: some View {
         NavigationStack {
@@ -227,6 +243,13 @@ private struct ChurchTabView: View {
                         TabHeader()
 
                         if showUI {
+                            if let event = nextEvent {
+                                NavigationLink(destination: ChurchCalendar(initialEvent: event)) {
+                                    UpcomingEventBanner(event: event, fontSize: appFontSize)
+                                }
+                                .buttonStyle(.plain)
+                            }
+
                             LazyVGrid(
                                 columns: [GridItem(.adaptive(minimum: 150), spacing: 16)],
                                 spacing: 16
@@ -325,11 +348,55 @@ private struct ChurchTabView: View {
             }
             .onAppear {
                 notificationStore.startListening()
+                calendarService.fetchEvents()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     showUI = true
                 }
             }
         }
+    }
+}
+
+// MARK: - Upcoming Event Banner
+
+private struct UpcomingEventBanner: View {
+    let event: CalendarEvent
+    let fontSize: Double
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "calendar")
+                .foregroundColor(.accentColor)
+                .font(.system(size: fontSize))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Next Event")
+                    .font(.system(size: fontSize - 3, weight: .semibold))
+                    .foregroundColor(.secondary)
+                Text("\(event.summary ?? "Event")  ·  \(formattedDate(event.start))")
+                    .font(.system(size: fontSize - 1, weight: .medium))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundColor(Color(.tertiaryLabel))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color(.secondarySystemGroupedBackground))
+        .cornerRadius(12)
+        .shadow(color: .black.opacity(0.06), radius: 4, x: 0, y: 2)
+    }
+
+    private func formattedDate(_ eventDate: CalendarEvent.EventDate) -> String {
+        let iso = ISO8601DateFormatter()
+        if let dt = eventDate.dateTime, let date = iso.date(from: dt) {
+            let f = DateFormatter()
+            f.dateFormat = "MMM d, h:mm a"
+            return f.string(from: date)
+        }
+        return eventDate.date ?? ""
     }
 }
 
@@ -365,6 +432,9 @@ private struct MediaTabView: View {
                             }
                             NavigationLink { ResourcesView() } label: {
                                 GridItemView(image: "apps", title: "Resources", fontSize: appFontSize)
+                            }
+                            NavigationLink { Socials() } label: {
+                                GridItemView(image: "socials", title: "Socials", fontSize: appFontSize)
                             }
                         }
                         .padding(.bottom, 32)
@@ -408,7 +478,7 @@ private struct PersonalTabView: View {
                             spacing: 16
                         ) {
                             NavigationLink { RemindersView() } label: {
-                                GridItemView(image: "alarm", title: "Reminders", fontSize: appFontSize, isSystemImage: true)
+                                GridItemView(image: "prayer", title: "Reminders", fontSize: appFontSize)
                             }
                         }
                         .padding(.bottom, 32)

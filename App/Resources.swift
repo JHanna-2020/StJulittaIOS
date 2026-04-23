@@ -1,23 +1,45 @@
 import SwiftUI
+
 struct ResourcesView: View {
-    @State private var resources: [Resource] = []
+    @AppStorage("appFontSize") private var appFontSize: Double = 16
+    @State private var staticResources: [Resource] = []
+    @StateObject private var store = ResourceStore()
 
     var body: some View {
-        List(resources) { resource in
-            VStack(alignment: .leading) {
-                Text(resource.title)
-                    .font(.headline)
-
-                Button(resource.url) {
-                    if let url = URL(string: resource.url) {
-                        UIApplication.shared.open(url)
-                    }
-                }
+        List {
+            ForEach(staticResources) { resource in
+                ResourceRow(title: resource.title, url: resource.url, fontSize: appFontSize)
+            }
+            ForEach(store.dynamicResources) { resource in
+                ResourceRow(title: resource.title, url: resource.url, fontSize: appFontSize)
             }
         }
         .onAppear {
-            resources = loadResources()
+            staticResources = loadResources()
+            store.load()
         }
         .navigationTitle("Resources")
+    }
+}
+
+private struct ResourceRow: View {
+    let title: String
+    let url: String
+    let fontSize: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: fontSize, weight: .semibold))
+            Button(url) {
+                if let link = URL(string: url) {
+                    UIApplication.shared.open(link)
+                }
+            }
+            .font(.system(size: fontSize - 3))
+            .foregroundColor(.accentColor)
+            .lineLimit(1)
+        }
+        .padding(.vertical, 4)
     }
 }

@@ -5,12 +5,15 @@ import Combine
 
 struct ChurchCalendar: View {
 
-
     @State private var selectedTab = 0
     @StateObject private var service = CalendarService()
     @State private var selectedEvent: CalendarEvent?
     @State private var currentMonth = Date()
     @AppStorage("appFontSize") var appFontSize: Double = 16
+
+    init(initialEvent: CalendarEvent? = nil) {
+        _selectedEvent = State(initialValue: initialEvent)
+    }
 
     var body: some View {
         ScrollView {
