@@ -22,18 +22,24 @@ struct DriveFolderView: View {
     let appFontSize: Double
 
     @StateObject private var service = DriveService()
+    @State private var searchText = ""
+
+    private var filteredFiles: [DriveFile] {
+        if searchText.isEmpty { return service.files }
+        return service.files.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+    }
 
     var body: some View {
         Group {
             if service.isLoading {
                 ProgressView("Loading…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if service.files.isEmpty {
+            } else if filteredFiles.isEmpty {
                 emptyState
             } else {
                 ScrollView {
                     LazyVStack(spacing: 10) {
-                        ForEach(service.files) { file in
+                        ForEach(filteredFiles) { file in
                             fileRow(for: file)
                         }
                     }
@@ -44,6 +50,7 @@ struct DriveFolderView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, prompt: "Search")
         .onAppear { service.fetchFiles(folderID: folderID) }
     }
 
@@ -57,7 +64,9 @@ struct DriveFolderView: View {
             }
             .buttonStyle(.plain)
         } else if file.mimeType.contains("audio") {
-            NavigationLink(destination: AudioPlayerView(file: file, appFontSize: appFontSize)) {
+            let audioFiles = filteredFiles.filter { $0.mimeType.contains("audio") }
+            let index = audioFiles.firstIndex(where: { $0.id == file.id }) ?? 0
+            NavigationLink(destination: AudioPlayerView(files: audioFiles, startIndex: index, appFontSize: appFontSize)) {
                 RowView(file: file, appFontSize: appFontSize)
             }
             .buttonStyle(.plain)
