@@ -186,6 +186,7 @@ private struct TabHeader: View {
 
 struct ContentView: View {
     @StateObject private var notificationStore = NotificationStore()
+    @StateObject private var networkMonitor = NetworkMonitor()
 
     var body: some View {
         TabView {
@@ -206,6 +207,11 @@ struct ContentView: View {
                 .tabItem {
                     Label("Settings", systemImage: "gearshape")
                 }
+        }
+        .safeAreaInset(edge: .top) {
+            if networkMonitor.isOffline {
+                OfflineBanner()
+            }
         }
     }
 }
