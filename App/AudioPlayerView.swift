@@ -8,17 +8,57 @@ import SwiftUI
 import MediaPlayer
 
 struct AudioPlayerView: View {
-    let file: DriveFile
+    let files: [DriveFile]
+    let startIndex: Int
     let appFontSize: Double
 
     @StateObject private var vm = AudioPlayerViewModel()
+    @State private var currentIndex: Int
+    @State private var showSleepPicker = false
+
+    init(file: DriveFile, appFontSize: Double) {
+        self.files = [file]
+        self.startIndex = 0
+        self.appFontSize = appFontSize
+        _currentIndex = State(initialValue: 0)
+    }
+
+    init(files: [DriveFile], startIndex: Int, appFontSize: Double) {
+        self.files = files
+        self.startIndex = startIndex
+        self.appFontSize = appFontSize
+        _currentIndex = State(initialValue: startIndex)
+    }
+
+    private var currentFile: DriveFile { files[currentIndex] }
 
     private var trackTitle: String {
-        (file.name as NSString).deletingPathExtension
+        (currentFile.name as NSString).deletingPathExtension
     }
 
     private var streamURL: URL? {
-        URL(string: "https://drive.google.com/uc?export=download&id=\(file.id)")
+        URL(string: "https://drive.google.com/uc?export=download&id=\(currentFile.id)")
+    }
+
+    private var hasPrevious: Bool { currentIndex > 0 }
+    private var hasNext: Bool { currentIndex < files.count - 1 }
+
+    private func playPrevious() {
+        guard hasPrevious else { return }
+        currentIndex -= 1
+        loadCurrent()
+    }
+
+    private func playNext() {
+        guard hasNext else { return }
+        currentIndex += 1
+        loadCurrent()
+    }
+
+    private func loadCurrent() {
+        if let url = streamURL {
+            vm.loadTrack(url: url, title: trackTitle, fileID: currentFile.id)
+        }
     }
 
     var body: some View {
@@ -149,7 +189,13 @@ struct AudioPlayerView: View {
                         }
                         .padding(.horizontal, 24)
 
-                        HStack(spacing: 52) {
+                        HStack(spacing: 36) {
+                            Button { playPrevious() } label: {
+                                Image(systemName: "backward.fill")
+                                    .font(.title2)
+                                    .foregroundColor(hasPrevious ? .primary : .secondary.opacity(0.4))
+                            }
+                            .disabled(!hasPrevious)
                             Button { vm.seek(by: -15) } label: {
                                 Image(systemName: "gobackward.15")
                                     .font(.title2)
@@ -172,6 +218,12 @@ struct AudioPlayerView: View {
                                     .font(.title2)
                                     .foregroundColor(.primary)
                             }
+                            Button { playNext() } label: {
+                                Image(systemName: "forward.fill")
+                                    .font(.title2)
+                                    .foregroundColor(hasNext ? .primary : .secondary.opacity(0.4))
+                            }
+                            .disabled(!hasNext)
                         }
 
                         HStack(spacing: 6) {
@@ -188,6 +240,8 @@ struct AudioPlayerView: View {
                                 }
                             }
                         }
+
+                        SleepTimerButton(vm: vm, fontSize: appFontSize, showPicker: $showSleepPicker)
 
                         Spacer()
                     }
@@ -208,15 +262,62 @@ struct AudioPlayerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if let url = streamURL {
-                vm.setup(url: url, title: trackTitle)
+                vm.setup(url: url, title: trackTitle, fileID: currentFile.id)
             }
         }
         .onDisappear { vm.cleanup() }
+        .onChange(of: vm.trackFinished) { finished in
+            if finished && hasNext { playNext() }
+        }
     }
 
     private func formatTime(_ seconds: Double) -> String {
         let mins = Int(seconds) / 60
         let secs = Int(seconds) % 60
         return String(format: "%d:%02d", mins, secs)
+    }
+}
+
+// MARK: - Sleep Timer Button
+
+private struct SleepTimerButton: View {
+    @ObservedObject var vm: AudioPlayerViewModel
+    let fontSize: Double
+    @Binding var showPicker: Bool
+
+    private let options = [5, 15, 30, 45, 60]
+
+    private var label: String {
+        if vm.sleepTimeRemaining > 0 {
+            let mins = Int(vm.sleepTimeRemaining) / 60
+            let secs = Int(vm.sleepTimeRemaining) % 60
+            return mins > 0 ? "\(mins)m \(secs)s" : "\(secs)s"
+        }
+        return "Sleep Timer"
+    }
+
+    var body: some View {
+        Button { showPicker = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "moon.zzz.fill")
+                    .font(.system(size: fontSize - 2))
+                Text(label)
+                    .font(.system(size: fontSize - 2, weight: .medium))
+            }
+            .foregroundColor(vm.sleepTimeRemaining > 0 ? .white : .secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(vm.sleepTimeRemaining > 0 ? Color.blue : Color(.secondarySystemBackground))
+            .cornerRadius(10)
+        }
+        .confirmationDialog("Stop playback after…", isPresented: $showPicker, titleVisibility: .visible) {
+            ForEach(options, id: \.self) { mins in
+                Button("\(mins) minutes") { vm.setSleepTimer(minutes: mins) }
+            }
+            if vm.sleepTimeRemaining > 0 {
+                Button("Cancel Timer", role: .destructive) { vm.cancelSleepTimer() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }

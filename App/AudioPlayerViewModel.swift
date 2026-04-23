@@ -15,16 +15,23 @@ class AudioPlayerViewModel: ObservableObject {
     @Published var playbackRate: Float = 1.0
     @Published var isLoading = true
     @Published var isScrubbing = false
+    @Published var trackFinished = false
+    @Published var sleepTimeRemaining: TimeInterval = 0
+
+    private var sleepTimer: Timer?
 
     private var player: AVPlayer?
     private var timeObserver: Any?
     private var statusCancellable: AnyCancellable?
     private var trackTitle: String = ""
+    private var fileID: String = ""
 
     // MARK: - Setup
 
-    func setup(url: URL, title: String) {
+    func setup(url: URL, title: String, fileID: String) {
         trackTitle = title
+        self.fileID = fileID
+        trackFinished = false
         configureAudioSession()
 
         let player = AVPlayer(url: url)
@@ -35,8 +42,48 @@ class AudioPlayerViewModel: ObservableObject {
         observeStatus(player: player)
         setupRemoteControls()
         addTimeObserver()
+        observePlaybackEnd()
+
+        let savedTime = UserDefaults.standard.double(forKey: "playpos_\(fileID)")
+        if savedTime > 0 {
+            let cmTime = CMTime(seconds: savedTime, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+            player.seek(to: cmTime)
+            currentTime = savedTime
+        }
 
         player.play()
+        isPlaying = true
+        updateNowPlaying()
+    }
+
+    func loadTrack(url: URL, title: String, fileID: String) {
+        if !self.fileID.isEmpty {
+            UserDefaults.standard.set(currentTime, forKey: "playpos_\(self.fileID)")
+        }
+        removeTimeObserver()
+        NotificationCenter.default.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: nil)
+
+        trackTitle = title
+        self.fileID = fileID
+        trackFinished = false
+        currentTime = 0
+        duration = 1
+
+        let item = AVPlayerItem(url: url)
+        player?.replaceCurrentItem(with: item)
+
+        setupDuration()
+        addTimeObserver()
+        observePlaybackEnd()
+
+        let savedTime = UserDefaults.standard.double(forKey: "playpos_\(fileID)")
+        if savedTime > 0 {
+            let cmTime = CMTime(seconds: savedTime, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+            player?.seek(to: cmTime)
+            currentTime = savedTime
+        }
+
+        player?.playImmediately(atRate: playbackRate)
         isPlaying = true
         updateNowPlaying()
     }
@@ -60,6 +107,19 @@ class AudioPlayerViewModel: ObservableObject {
             if seconds.isFinite && seconds > 0 {
                 self.duration = seconds
                 self.updateNowPlaying()
+            }
+        }
+    }
+
+    private func observePlaybackEnd() {
+        NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: player?.currentItem, queue: .main) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isPlaying = false
+                self.trackFinished = true
+                if !self.fileID.isEmpty {
+                    UserDefaults.standard.removeObject(forKey: "playpos_\(self.fileID)")
+                }
             }
         }
     }
@@ -113,6 +173,9 @@ class AudioPlayerViewModel: ObservableObject {
                 guard !self.isScrubbing else { return }
                 self.currentTime = time.seconds
                 self.updateNowPlaying()
+                if !self.fileID.isEmpty {
+                    UserDefaults.standard.set(time.seconds, forKey: "playpos_\(self.fileID)")
+                }
             }
         }
     }
@@ -185,10 +248,40 @@ class AudioPlayerViewModel: ObservableObject {
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 
+    // MARK: - Sleep Timer
+
+    func setSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        guard minutes > 0 else { return }
+        sleepTimeRemaining = TimeInterval(minutes * 60)
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.sleepTimeRemaining -= 1
+                if self.sleepTimeRemaining <= 0 {
+                    self.player?.pause()
+                    self.isPlaying = false
+                    self.updateNowPlaying()
+                    self.cancelSleepTimer()
+                }
+            }
+        }
+    }
+
+    func cancelSleepTimer() {
+        sleepTimer?.invalidate()
+        sleepTimer = nil
+        sleepTimeRemaining = 0
+    }
+
     // MARK: - Cleanup
 
     func cleanup() {
         player?.pause()
+        cancelSleepTimer()
+        if !fileID.isEmpty {
+            UserDefaults.standard.set(currentTime, forKey: "playpos_\(fileID)")
+        }
         removeTimeObserver()
         statusCancellable?.cancel()
         player = nil

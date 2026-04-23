@@ -341,6 +341,19 @@ struct AdminNotificationView: View {
                         .cornerRadius(12)
                 }
 
+                // Manage resources
+                NavigationLink {
+                    AdminResourceView()
+                } label: {
+                    Label("Manage Resources", systemImage: "link.badge.plus")
+                        .font(.system(size: fontSize))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .foregroundColor(.primary)
+                        .cornerRadius(12)
+                }
+
                 // Sign out
                 Button(role: .destructive) {
                     showLogoutConfirm = true
@@ -677,5 +690,118 @@ struct AdminPlaylistView: View {
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let listItem = components.queryItems?.first(where: { $0.name == "list" }) else { return nil }
         return listItem.value
+    }
+}
+
+// MARK: - Admin Resource View
+
+struct AdminResourceView: View {
+    @AppStorage("appFontSize") private var fontSize: Double = 16
+    @StateObject private var store = ResourceStore()
+
+    @State private var title = ""
+    @State private var urlString = ""
+    @State private var errorMessage = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+
+                // Add form
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("Add Resource", systemImage: "plus.circle.fill")
+                        .font(.system(size: fontSize + 1, weight: .semibold))
+
+                    VStack(spacing: 10) {
+                        TextField("Title", text: $title)
+                            .font(.system(size: fontSize))
+                            .padding(12)
+                            .background(Color(.systemGroupedBackground))
+                            .cornerRadius(10)
+
+                        TextField("URL (https://...)", text: $urlString)
+                            .font(.system(size: fontSize))
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+                            .padding(12)
+                            .background(Color(.systemGroupedBackground))
+                            .cornerRadius(10)
+                    }
+
+                    if !errorMessage.isEmpty {
+                        Text(errorMessage)
+                            .font(.system(size: fontSize - 2))
+                            .foregroundColor(.red)
+                    }
+
+                    Button(action: addResource) {
+                        Text("Add Resource")
+                            .font(.system(size: fontSize, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(title.isEmpty || urlString.isEmpty ? Color.gray : Color.accentColor)
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                    .disabled(title.isEmpty || urlString.isEmpty)
+                }
+                .padding(18)
+                .background(Color(.secondarySystemGroupedBackground))
+                .cornerRadius(14)
+                .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
+
+                // Current dynamic resources
+                if !store.dynamicResources.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Added Resources")
+                            .font(.system(size: fontSize, weight: .semibold))
+                            .padding(.horizontal, 4)
+
+                        ForEach(store.dynamicResources) { resource in
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(resource.title)
+                                        .font(.system(size: fontSize - 1, weight: .medium))
+                                    Text(resource.url)
+                                        .font(.system(size: fontSize - 3))
+                                        .foregroundColor(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Button(role: .destructive) {
+                                    store.delete(resource)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .foregroundColor(.red)
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                            .padding(14)
+                            .background(Color(.secondarySystemGroupedBackground))
+                            .cornerRadius(10)
+                        }
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Manage Resources")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { store.load() }
+    }
+
+    private func addResource() {
+        errorMessage = ""
+        let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
+        let trimmedURL = urlString.trimmingCharacters(in: .whitespaces)
+        guard trimmedURL.hasPrefix("http") else {
+            errorMessage = "URL must start with https://"
+            return
+        }
+        store.add(title: trimmedTitle, url: trimmedURL)
+        title = ""
+        urlString = ""
     }
 }
