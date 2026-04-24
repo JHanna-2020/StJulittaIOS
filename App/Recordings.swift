@@ -1,12 +1,6 @@
-//
-//  Sermons.swift
-//  App
-//
-//  Created by John Hanna on 3/8/26.
-//
 import SwiftUI
-import FirebaseFirestore
 import Combine
+import FirebaseFirestore
 
 // MARK: - Playlist Store
 

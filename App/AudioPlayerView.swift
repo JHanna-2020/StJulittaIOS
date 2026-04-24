@@ -1,9 +1,3 @@
-//
-//  AudioPlayerView.swift
-//  App
-//
-//  Created by John Hanna on 3/20/26.
-//
 import SwiftUI
 import MediaPlayer
 
@@ -66,9 +60,7 @@ struct AudioPlayerView: View {
             let isLandscape = geo.size.width > geo.size.height
             ZStack {
                 if isLandscape {
-                    // MARK: Landscape Layout
                     HStack(spacing: 32) {
-                        // Album Art
                         ZStack {
                             RoundedRectangle(cornerRadius: 20)
                                 .fill(Color(.secondarySystemBackground))
@@ -79,7 +71,6 @@ struct AudioPlayerView: View {
                                 .foregroundColor(.blue.opacity(0.5))
                         }
 
-                        // Controls
                         VStack(spacing: 16) {
                             Text(trackTitle)
                                 .font(.system(size: appFontSize, weight: .semibold))
@@ -150,7 +141,6 @@ struct AudioPlayerView: View {
                     .padding(.horizontal, 32)
                     .frame(maxHeight: .infinity)
                 } else {
-                    // MARK: Portrait Layout
                     VStack(spacing: 28) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 24)
@@ -247,7 +237,6 @@ struct AudioPlayerView: View {
                     }
                 }
 
-                // MARK: Loading Overlay
                 if vm.isLoading {
                     Color(.systemBackground).opacity(0.55)
                         .ignoresSafeArea()
@@ -288,12 +277,10 @@ private struct SleepTimerButton: View {
     private let options = [5, 15, 30, 45, 60]
 
     private var label: String {
-        if vm.sleepTimeRemaining > 0 {
-            let mins = Int(vm.sleepTimeRemaining) / 60
-            let secs = Int(vm.sleepTimeRemaining) % 60
-            return mins > 0 ? "\(mins)m \(secs)s" : "\(secs)s"
-        }
-        return "Sleep Timer"
+        guard vm.sleepTimeRemaining > 0 else { return "Sleep Timer" }
+        let mins = Int(vm.sleepTimeRemaining) / 60
+        let secs = Int(vm.sleepTimeRemaining) % 60
+        return mins > 0 ? "\(mins)m \(secs)s" : "\(secs)s"
     }
 
     var body: some View {

@@ -4,7 +4,6 @@ import Combine
 // MARK: - Main View
 
 struct ChurchCalendar: View {
-
     @State private var selectedTab = 0
     @StateObject private var service = CalendarService()
     @State private var selectedEvent: CalendarEvent?
@@ -21,17 +20,10 @@ struct ChurchCalendar: View {
                 AddCalendarButton(appFontSize: appFontSize)
 
                 Picker("", selection: $selectedTab) {
-                    Text("Calendar")
-                        .font(.system(size: appFontSize))
-                        .tag(0)
-
-                    Text("List")
-                        .font(.system(size: appFontSize))
-                        .tag(1)
+                    Text("Calendar").tag(0)
+                    Text("List").tag(1)
                 }
-                
                 .pickerStyle(.segmented)
-                
 
                 if selectedTab == 0 {
                     CalendarGridView(events: service.events)
@@ -57,8 +49,6 @@ struct ChurchCalendar: View {
         .sheet(item: $selectedEvent) { EventDetailView(event: $0) }
     }
 
-    // MARK: - Computed
-
     var currentMonthEvents: [CalendarEvent] {
         let calendar = Calendar.current
         let formatter = ISO8601DateFormatter()
@@ -68,7 +58,7 @@ struct ChurchCalendar: View {
                   let date = formatter.date(from: dateTime) else { return nil }
             return (event, date)
         }
-        .filter { (_, date) in
+        .filter { _, date in
             calendar.isDate(date, equalTo: currentMonth, toGranularity: .month) &&
             calendar.isDate(date, equalTo: currentMonth, toGranularity: .year)
         }
@@ -97,14 +87,8 @@ struct AddCalendarButton: View {
             .padding(.vertical, 12)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color.blue)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
-            )
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color.blue))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 3)
         }
         .padding(.horizontal)
@@ -122,14 +106,10 @@ struct MonthHeaderView: View {
             Button(action: onPrev) {
                 Image(systemName: "chevron.left")
             }
-
             Spacer()
-
             Text(title)
                 .font(.system(size: fontSize, weight: .semibold))
-
             Spacer()
-
             Button(action: onNext) {
                 Image(systemName: "chevron.right")
             }
@@ -233,9 +213,7 @@ struct ListViewSection: View {
                   let date = formatter.date(from: dateTime) ?? ISO8601DateFormatter().date(from: dateTime) else { return false }
             return calendar.isDate(date, inSameDayAs: today)
         }) {
-            DispatchQueue.main.async {
-                proxy.scrollTo(todayEvent.id, anchor: .top)
-            }
+            DispatchQueue.main.async { proxy.scrollTo(todayEvent.id, anchor: .top) }
             return
         }
 
@@ -244,14 +222,10 @@ struct ListViewSection: View {
                   let date = formatter.date(from: dateTime) ?? ISO8601DateFormatter().date(from: dateTime) else { return false }
             return date > today
         }) {
-            DispatchQueue.main.async {
-                proxy.scrollTo(upcoming.id, anchor: .top)
-            }
+            DispatchQueue.main.async { proxy.scrollTo(upcoming.id, anchor: .top) }
         }
     }
 }
-
-// MARK: - Existing Code (Unchanged Logic)
 
 struct CalendarGridView: View {
     let events: [CalendarEvent]
@@ -284,8 +258,7 @@ struct CalendarGridView: View {
 
             LazyVGrid(columns: columns, spacing: 10 * fontSize) {
                 ForEach(0..<leadingOffset, id: \.self) { _ in
-                    Color.clear
-                        .frame(minHeight: 60 * fontSize)
+                    Color.clear.frame(minHeight: 60 * fontSize)
                 }
                 ForEach(days, id: \.self) { date in
                     CalendarDayCell(
@@ -301,23 +274,18 @@ struct CalendarGridView: View {
         .sheet(item: $selectedEvent) { EventDetailView(event: $0) }
     }
 
-    // helpers unchanged
-
     func firstWeekdayOfMonth() -> Int {
         let calendar = Calendar.current
         guard let firstOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: currentMonth)) else { return 0 }
-        return calendar.component(.weekday, from: firstOfMonth) - 1 // 0=Sunday
+        return calendar.component(.weekday, from: firstOfMonth) - 1
     }
 
     func generateDaysInMonth() -> [Date] {
         let calendar = Calendar.current
-        let now = currentMonth
-
-        guard let range = calendar.range(of: .day, in: .month, for: now),
-              let firstOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) else {
+        guard let range = calendar.range(of: .day, in: .month, for: currentMonth),
+              let firstOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: currentMonth)) else {
             return []
         }
-
         return range.compactMap { day in
             calendar.date(byAdding: .day, value: day - 1, to: firstOfMonth)
         }
@@ -325,7 +293,6 @@ struct CalendarGridView: View {
 
     func eventsForDate(_ date: Date) -> [CalendarEvent] {
         let formatter = ISO8601DateFormatter()
-
         return events.filter {
             guard let dateTime = $0.start.dateTime,
                   let eventDate = formatter.date(from: dateTime) else { return false }
@@ -361,7 +328,6 @@ struct CalendarDayCell: View {
                         .fill(Color.blue)
                         .frame(width: 28 * fontSize, height: 28 * fontSize)
                 }
-
                 Text("\(Calendar.current.component(.day, from: date))")
                     .font(.system(size: 14 * fontSize, weight: .semibold))
                     .foregroundColor(Calendar.current.isDateInToday(date) ? .white : .primary)
@@ -381,11 +347,8 @@ struct CalendarDayCell: View {
     }
 }
 
-// remaining models + service unchanged
-
 func addToGoogleCalendar() {
-    if let url = URL(string:
-        "https://calendar.google.com/calendar/u/0/r?cid=admin@stjulittapearland.org") {
+    if let url = URL(string: "https://calendar.google.com/calendar/u/0/r?cid=admin@stjulittapearland.org") {
         UIApplication.shared.open(url)
     }
 }
@@ -421,17 +384,12 @@ class CalendarService: ObservableObject {
     private let cacheKey = "cached_calendar_events"
 
     func fetchEvents() {
-        // Load cached data if available
-        if let cachedData = UserDefaults.standard.data(forKey: cacheKey) {
-            if let cachedEvents = try? JSONDecoder().decode([CalendarEvent].self, from: cachedData) {
-                DispatchQueue.main.async {
-                    self.events = cachedEvents
-                }
-            }
+        if let cachedData = UserDefaults.standard.data(forKey: cacheKey),
+           let cachedEvents = try? JSONDecoder().decode([CalendarEvent].self, from: cachedData) {
+            DispatchQueue.main.async { self.events = cachedEvents }
         }
 
         let encodedCalendarID = calendarID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? calendarID
-
         let endpoint = "https://www.googleapis.com/calendar/v3/calendars/\(encodedCalendarID)/events?singleEvents=true&orderBy=startTime"
 
         guard let url = URL(string: "https://api.media-d35.workers.dev/") else { return }
@@ -439,23 +397,14 @@ class CalendarService: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let body: [String: Any] = [
-            "service": "calendar",
-            "endpoint": endpoint
-        ]
-
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["service": "calendar", "endpoint": endpoint])
 
         URLSession.shared.dataTask(with: request) { data, _, _ in
-            guard let data = data else { return }
-
+            guard let data else { return }
             DispatchQueue.main.async {
                 do {
                     let result = try JSONDecoder().decode(GoogleResponse.self, from: data)
                     self.events = result.items
-
-                    // Cache the events
                     if let encoded = try? JSONEncoder().encode(result.items) {
                         UserDefaults.standard.set(encoded, forKey: self.cacheKey)
                     }
@@ -485,7 +434,6 @@ struct EventDetailView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-
                     Text(event.summary ?? "No Title")
                         .font(.system(size: appFontSize, weight: .bold))
 
@@ -515,17 +463,12 @@ struct EventDetailView: View {
 
     private func formatDate(_ eventDate: CalendarEvent.EventDate) -> String {
         let formatter = ISO8601DateFormatter()
-
-        if let dateTime = eventDate.dateTime,
-           let date = formatter.date(from: dateTime) {
-
+        if let dateTime = eventDate.dateTime, let date = formatter.date(from: dateTime) {
             let display = DateFormatter()
             display.dateStyle = .full
             display.timeStyle = .short
-
             return display.string(from: date)
         }
-
         return eventDate.date ?? ""
     }
 }
