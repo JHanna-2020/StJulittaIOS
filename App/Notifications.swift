@@ -1,10 +1,3 @@
-//
-//  Notifications.swift
-//  App
-//
-//  Created by John Hanna on 3/21/26.
-//
-
 import SwiftUI
 import FirebaseAuth
 import FirebaseFirestore
@@ -13,11 +6,11 @@ import FirebaseCore
 import UserNotifications
 
 // MARK: - App Delegate (Push Notifications Setup)
+
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-
         FirebaseApp.configure()
 
         UNUserNotificationCenter.current().delegate = self
@@ -47,7 +40,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         let enabled = UserDefaults.standard.object(forKey: "announcementNotificationsEnabled") as? Bool ?? true
         if enabled {
             Messaging.messaging().subscribe(toTopic: "allUsers") { error in
-                if let error = error {
+                if let error {
                     print("❌ Topic subscription failed: \(error)")
                 } else {
                     print("✅ Subscribed to allUsers topic")
@@ -64,7 +57,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         completionHandler([.banner, .sound])
     }
 }
-
 
 // MARK: - Admin Login View
 
@@ -99,21 +91,16 @@ struct AdminLoginView: View {
     private var loginForm: some View {
         ScrollView {
             VStack(spacing: 28) {
-
-                // Icon
                 VStack(spacing: 10) {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 52))
                         .foregroundColor(.accentColor)
                     Text("Admin Sign In")
                         .font(.system(size: fontSize + 4, weight: .bold))
-                        .font(.system(size: fontSize - 2))
-                        .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding(.top, 16)
 
-                // Fields
                 VStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Email")
@@ -154,7 +141,6 @@ struct AdminLoginView: View {
                     }
                 }
 
-                // Sign in button
                 Button(action: login) {
                     Group {
                         if isLoading {
@@ -185,7 +171,7 @@ struct AdminLoginView: View {
         isLoading = true
         Auth.auth().signIn(withEmail: email, password: password) { _, error in
             isLoading = false
-            if let error = error {
+            if let error {
                 errorMessage = error.localizedDescription
             } else {
                 isLoggedIn = true
@@ -193,7 +179,6 @@ struct AdminLoginView: View {
         }
     }
 }
-
 
 // MARK: - Admin Notification View
 
@@ -215,8 +200,6 @@ struct AdminNotificationView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-
-                // Who's logged in
                 if let user = Auth.auth().currentUser {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.seal.fill")
@@ -231,7 +214,6 @@ struct AdminNotificationView: View {
                     .cornerRadius(10)
                 }
 
-                // Compose card
                 VStack(alignment: .leading, spacing: 14) {
                     Label("New Announcement", systemImage: "bell.badge.fill")
                         .font(.system(size: fontSize + 1, weight: .semibold))
@@ -261,7 +243,6 @@ struct AdminNotificationView: View {
                         Spacer()
                     }
 
-                    // Status feedback
                     switch sendState {
                     case .success:
                         HStack(spacing: 8) {
@@ -281,7 +262,6 @@ struct AdminNotificationView: View {
                         EmptyView()
                     }
 
-                    // Send button
                     Button(action: send) {
                         Group {
                             if case .sending = sendState {
@@ -307,7 +287,6 @@ struct AdminNotificationView: View {
                 .cornerRadius(14)
                 .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
 
-                // Recent announcements
                 if !recentAnnouncements.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Recent Announcements")
@@ -328,10 +307,7 @@ struct AdminNotificationView: View {
                     }
                 }
 
-                // Manage playlists
-                NavigationLink {
-                    AdminPlaylistView()
-                } label: {
+                NavigationLink { AdminPlaylistView() } label: {
                     Label("Manage Playlists", systemImage: "music.note.list")
                         .font(.system(size: fontSize))
                         .frame(maxWidth: .infinity)
@@ -341,10 +317,7 @@ struct AdminNotificationView: View {
                         .cornerRadius(12)
                 }
 
-                // Manage resources
-                NavigationLink {
-                    AdminResourceView()
-                } label: {
+                NavigationLink { AdminResourceView() } label: {
                     Label("Manage Resources", systemImage: "link.badge.plus")
                         .font(.system(size: fontSize))
                         .frame(maxWidth: .infinity)
@@ -354,7 +327,6 @@ struct AdminNotificationView: View {
                         .cornerRadius(12)
                 }
 
-                // Sign out
                 Button(role: .destructive) {
                     showLogoutConfirm = true
                 } label: {
@@ -393,25 +365,20 @@ struct AdminNotificationView: View {
         Task {
             do {
                 guard let user = Auth.auth().currentUser else {
-                    DispatchQueue.main.async {
-                        sendState = .failure("Not logged in")
-                    }
+                    DispatchQueue.main.async { sendState = .failure("Not logged in") }
                     return
                 }
 
                 let token = try await user.getIDToken()
-
-                let body: [String: Any] = [
+                req.httpBody = try JSONSerialization.data(withJSONObject: [
                     "service": "notify",
                     "message": trimmed,
                     "token": token
-                ]
-
-                req.httpBody = try JSONSerialization.data(withJSONObject: body)
+                ])
 
                 URLSession.shared.dataTask(with: req) { data, response, error in
                     DispatchQueue.main.async {
-                        if let error = error {
+                        if let error {
                             sendState = .failure(error.localizedDescription)
                             return
                         }
@@ -425,24 +392,18 @@ struct AdminNotificationView: View {
                                 "timestamp": FieldValue.serverTimestamp()
                             ])
                             loadRecent()
+                        } else if let data, let responseString = String(data: data, encoding: .utf8) {
+                            sendState = .failure("\(responseString) (\(status))")
                         } else {
-                            if let data = data, let responseString = String(data: data, encoding: .utf8) {
-                                sendState = .failure("\(responseString) (\(status))")
-                            } else {
-                                sendState = .failure("Failed to send (status \(status))")
-                            }
+                            sendState = .failure("Failed to send (status \(status))")
                         }
                     }
                 }.resume()
 
             } catch {
-                DispatchQueue.main.async {
-                    sendState = .failure(error.localizedDescription)
-                }
+                DispatchQueue.main.async { sendState = .failure(error.localizedDescription) }
             }
         }
-
-        return
     }
 
     private func deleteAnnouncement(_ item: SentAnnouncement) {
@@ -480,7 +441,6 @@ struct SwipeableAnnouncementRow: View {
 
     var body: some View {
         ZStack {
-            // Resend background (swipe right)
             if offset > 0 {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(Color.accentColor)
@@ -492,7 +452,6 @@ struct SwipeableAnnouncementRow: View {
                         alignment: .leading
                     )
             }
-            // Delete background (swipe left)
             if offset < 0 {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(Color.red)
@@ -520,9 +479,7 @@ struct SwipeableAnnouncementRow: View {
             .offset(x: offset)
             .gesture(
                 DragGesture()
-                    .onChanged { value in
-                        offset = value.translation.width
-                    }
+                    .onChanged { value in offset = value.translation.width }
                     .onEnded { value in
                         let translation = value.translation.width
                         if translation > threshold {
@@ -561,8 +518,6 @@ struct AdminPlaylistView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-
-                // Add new playlist card
                 VStack(alignment: .leading, spacing: 14) {
                     Label("Add Playlist", systemImage: "plus.circle.fill")
                         .font(.system(size: fontSize + 1, weight: .semibold))
@@ -615,7 +570,6 @@ struct AdminPlaylistView: View {
                 .cornerRadius(14)
                 .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
 
-                // Current dynamic playlists
                 if !store.dynamicPlaylists.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Added Playlists")
@@ -645,8 +599,7 @@ struct AdminPlaylistView: View {
                                 Button(role: .destructive) {
                                     store.delete(playlist)
                                 } label: {
-                                    Image(systemName: "trash")
-                                        .foregroundColor(.red)
+                                    Image(systemName: "trash").foregroundColor(.red)
                                 }
                                 .buttonStyle(.borderless)
                             }
@@ -679,12 +632,6 @@ struct AdminPlaylistView: View {
         imageURLString = ""
     }
 
-    private func reset() {
-        title = ""
-        urlString = ""
-        imageURLString = ""
-    }
-
     private func extractPlaylistId(from urlString: String) -> String? {
         guard let url = URL(string: urlString),
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -706,8 +653,6 @@ struct AdminResourceView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-
-                // Add form
                 VStack(alignment: .leading, spacing: 14) {
                     Label("Add Resource", systemImage: "plus.circle.fill")
                         .font(.system(size: fontSize + 1, weight: .semibold))
@@ -751,7 +696,6 @@ struct AdminResourceView: View {
                 .cornerRadius(14)
                 .shadow(color: .black.opacity(0.05), radius: 6, x: 0, y: 2)
 
-                // Current dynamic resources
                 if !store.dynamicResources.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Added Resources")
@@ -772,8 +716,7 @@ struct AdminResourceView: View {
                                 Button(role: .destructive) {
                                     store.delete(resource)
                                 } label: {
-                                    Image(systemName: "trash")
-                                        .foregroundColor(.red)
+                                    Image(systemName: "trash").foregroundColor(.red)
                                 }
                                 .buttonStyle(.borderless)
                             }

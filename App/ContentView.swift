@@ -1,27 +1,17 @@
-//
-//  ContentView.swift
-//  App
-//
-//  Created by John Hanna on 3/6/26.
-//
-
 import SwiftUI
 import UIKit
-import WebKit
-
+import Network
+import Combine
 
 struct AppViewController: View {
     @State private var showLoading = true
     @AppStorage("theme") private var theme: String = "system"
 
     private func prepareApp() async {
-        // Preload images concurrently using a task group — no artificial delay
         await withTaskGroup(of: Void.self) { group in
             let imageNames = ["nc", "cal", "sermons", "hymns", "com", "coc", "apps", "settings", "donation", "announcements"]
             for name in imageNames {
-                group.addTask {
-                    _ = UIImage(named: name)
-                }
+                group.addTask { _ = UIImage(named: name) }
             }
         }
     }
@@ -48,11 +38,11 @@ struct AppViewController: View {
 
 struct LoadingScreen: View {
     @AppStorage("appFontSize") var appFontSize: Double = 16
+
     var body: some View {
         ZStack {
             Color.black
 
-            // Dark overlay for readability
             LinearGradient(
                 gradient: Gradient(colors: [Color.black.opacity(0.6), Color.black.opacity(0.3)]),
                 startPoint: .top,
@@ -193,21 +183,13 @@ struct ContentView: View {
             TabView {
                 ChurchTabView()
                     .environmentObject(notificationStore)
-                    .tabItem {
-                        Label("Church", systemImage: "building.columns")
-                    }
+                    .tabItem { Label("Church", systemImage: "building.columns") }
                 MediaTabView()
-                    .tabItem {
-                        Label("Media", systemImage: "music.note.list")
-                    }
+                    .tabItem { Label("Media", systemImage: "music.note.list") }
                 PersonalTabView()
-                    .tabItem {
-                        Label("Personal", systemImage: "person.crop.circle")
-                    }
+                    .tabItem { Label("Personal", systemImage: "person.crop.circle") }
                 SettingsTabView()
-                    .tabItem {
-                        Label("Settings", systemImage: "gearshape")
-                    }
+                    .tabItem { Label("Settings", systemImage: "gearshape") }
             }
 
             if networkMonitor.isOffline {
@@ -250,96 +232,94 @@ private struct ChurchTabView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                ZStack {
-                    VStack(spacing: 24) {
-                        TabHeader()
+                VStack(spacing: 24) {
+                    TabHeader()
 
-                        if showUI {
-                            if let event = nextEvent {
-                                NavigationLink(destination: ChurchCalendar(initialEvent: event)) {
-                                    UpcomingEventBanner(event: event, fontSize: appFontSize)
-                                }
-                                .buttonStyle(.plain)
+                    if showUI {
+                        if let event = nextEvent {
+                            NavigationLink(destination: ChurchCalendar(initialEvent: event)) {
+                                UpcomingEventBanner(event: event, fontSize: appFontSize)
                             }
+                            .buttonStyle(.plain)
+                        }
 
-                            LazyVGrid(
-                                columns: [GridItem(.adaptive(minimum: 150), spacing: 16)],
-                                spacing: 16
-                            ) {
-                                NavigationLink { Announcements().environmentObject(notificationStore) } label: {
-                                    ZStack(alignment: .topTrailing) {
-                                        GridItemView(image: "announcements", title: "Announcements", fontSize: appFontSize)
-                                        if notificationStore.unreadCount > 0 {
-                                            Text("\(notificationStore.unreadCount)")
-                                                .font(.system(size: 12, weight: .bold))
-                                                .foregroundColor(.white)
-                                                .padding(5)
-                                                .background(Color.red)
-                                                .clipShape(Circle())
-                                                .offset(x: 6, y: -6)
-                                        }
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 150), spacing: 16)],
+                            spacing: 16
+                        ) {
+                            NavigationLink { Announcements().environmentObject(notificationStore) } label: {
+                                ZStack(alignment: .topTrailing) {
+                                    GridItemView(image: "announcements", title: "Announcements", fontSize: appFontSize)
+                                    if notificationStore.unreadCount > 0 {
+                                        Text("\(notificationStore.unreadCount)")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .padding(5)
+                                            .background(Color.red)
+                                            .clipShape(Circle())
+                                            .offset(x: 6, y: -6)
                                     }
                                 }
-                                NavigationLink { ChurchCalendar() } label: {
-                                    GridItemView(image: "cal", title: "Church Calendar", fontSize: appFontSize)
-                                }
-                                NavigationLink { NewComersForm() } label: {
-                                    GridItemView(image: "nc", title: "New Members", fontSize: appFontSize)
-                                }
-                                NavigationLink { SignalGroup() } label: {
-                                    GridItemView(image: "com", title: "Signal Group", fontSize: appFontSize)
-                                }
-                                NavigationLink { About() } label: {
-                                    GridItemView(image: "coc", title: "About", fontSize: appFontSize)
-                                }
-                                NavigationLink { Donation() } label: {
-                                    GridItemView(image: "donation", title: "Donation", fontSize: appFontSize)
-                                }
                             }
-                            .padding(.bottom, 16)
+                            NavigationLink { ChurchCalendar() } label: {
+                                GridItemView(image: "cal", title: "Church Calendar", fontSize: appFontSize)
+                            }
+                            NavigationLink { NewComersForm() } label: {
+                                GridItemView(image: "nc", title: "New Members", fontSize: appFontSize)
+                            }
+                            NavigationLink { SignalGroup() } label: {
+                                GridItemView(image: "com", title: "Signal Group", fontSize: appFontSize)
+                            }
+                            NavigationLink { About() } label: {
+                                GridItemView(image: "coc", title: "About", fontSize: appFontSize)
+                            }
+                            NavigationLink { Donation() } label: {
+                                GridItemView(image: "donation", title: "Donation", fontSize: appFontSize)
+                            }
                         }
-
-                        Button {
-                            showMapsSheet = true
-                        } label: {
-                            (
-                                Text("Service Location: ")
-                                    .foregroundColor(.primary)
-                                +
-                                Text("2539 Zapalac Rd, Pearland, TX 77581")
-                                    .foregroundColor(Color(UIColor.systemBlue))
-                                    .underline()
-                            )
-                            .font(.system(size: appFontSize - 2))
-                            .multilineTextAlignment(.center)
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 32)
-                        .confirmationDialog("Get Directions", isPresented: $showMapsSheet, titleVisibility: .visible) {
-                            Button("Apple Maps") {
-                                let query = "2539+Zapalac+Rd,+Pearland,+TX+77581"
-                                if let url = URL(string: "maps://?address=\(query)") {
-                                    UIApplication.shared.open(url)
-                                }
-                            }
-                            Button("Google Maps") {
-                                let query = "2539+Zapalac+Rd,+Pearland,+TX+77581"
-                                if let url = URL(string: "https://maps.google.com/?q=\(query)") {
-                                    UIApplication.shared.open(url)
-                                }
-                            }
-                            Button("Copy Address") {
-                                UIPasteboard.general.string = "2539 Zapalac Rd, Pearland, TX 77581"
-                                showCopiedToast = true
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                                    showCopiedToast = false
-                                }
-                            }
-                            Button("Cancel", role: .cancel) {}
-                        }
+                        .padding(.bottom, 16)
                     }
-                    .padding(.horizontal, 20)
+
+                    Button {
+                        showMapsSheet = true
+                    } label: {
+                        (
+                            Text("Service Location: ")
+                                .foregroundColor(.primary)
+                            +
+                            Text("2539 Zapalac Rd, Pearland, TX 77581")
+                                .foregroundColor(Color(UIColor.systemBlue))
+                                .underline()
+                        )
+                        .font(.system(size: appFontSize - 2))
+                        .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 32)
+                    .confirmationDialog("Get Directions", isPresented: $showMapsSheet, titleVisibility: .visible) {
+                        Button("Apple Maps") {
+                            let query = "2539+Zapalac+Rd,+Pearland,+TX+77581"
+                            if let url = URL(string: "maps://?address=\(query)") {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                        Button("Google Maps") {
+                            let query = "2539+Zapalac+Rd,+Pearland,+TX+77581"
+                            if let url = URL(string: "https://maps.google.com/?q=\(query)") {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                        Button("Copy Address") {
+                            UIPasteboard.general.string = "2539 Zapalac Rd, Pearland, TX 77581"
+                            showCopiedToast = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                                showCopiedToast = false
+                            }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    }
                 }
+                .padding(.horizontal, 20)
             }
             .scrollIndicators(.hidden)
             .background(Color(.systemGroupedBackground))
@@ -457,9 +437,7 @@ private struct MediaTabView: View {
             .scrollIndicators(.hidden)
             .background(Color(.systemGroupedBackground))
             .onAppear {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    showUI = true
-                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { showUI = true }
             }
         }
     }
@@ -501,9 +479,7 @@ private struct PersonalTabView: View {
             .scrollIndicators(.hidden)
             .background(Color(.systemGroupedBackground))
             .onAppear {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    showUI = true
-                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { showUI = true }
             }
         }
     }

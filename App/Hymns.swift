@@ -1,7 +1,7 @@
 import SwiftUI
-import Combine
 import AVKit
 import PDFKit
+import Combine
 
 struct Hymns: View {
     @AppStorage("appFontSize") private var appFontSize: Double = 16
@@ -77,8 +77,9 @@ struct DriveFolderView: View {
             .buttonStyle(.plain)
         } else {
             Button {
-                let url = "https://drive.google.com/file/d/\(file.id)/view"
-                if let link = URL(string: url) { UIApplication.shared.open(link) }
+                if let link = URL(string: "https://drive.google.com/file/d/\(file.id)/view") {
+                    UIApplication.shared.open(link)
+                }
             } label: {
                 RowView(file: file, appFontSize: appFontSize, isExternalLink: true)
             }
@@ -115,7 +116,7 @@ struct RowView: View {
                 .background(iconColor)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
-            Text(displayName)
+            Text((file.name as NSString).deletingPathExtension)
                 .font(.system(size: appFontSize, weight: .medium))
                 .foregroundColor(.primary)
                 .lineLimit(2)
@@ -147,10 +148,6 @@ struct RowView: View {
         if file.mimeType.contains("audio") { return .purple }
         if file.mimeType == "application/pdf" { return .red }
         return Color(.systemGray)
-    }
-
-    private var displayName: String {
-        (file.name as NSString).deletingPathExtension
     }
 }
 
@@ -204,12 +201,11 @@ class DriveService: ObservableObject {
         request.httpMethod = "POST"
 
         let endpoint = "https://www.googleapis.com/drive/v3/files?q=%27\(folderID)%27+in+parents+and+trashed=false&fields=files(id,name,mimeType)&includeItemsFromAllDrives=true&supportsAllDrives=true"
-
         let body: [String: Any] = ["service": "drive", "endpoint": endpoint]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        URLSession.shared.dataTask(with: request) { data, _, error in
             if error != nil {
                 DispatchQueue.main.async {
                     self.isLoading = false
@@ -250,7 +246,7 @@ struct PDFViewer: View {
 
     var body: some View {
         Group {
-            if let url = url {
+            if let url {
                 PDFKitView(url: url)
             } else {
                 Text("Unable to load PDF")
@@ -283,7 +279,7 @@ struct PDFKitView: UIViewRepresentable {
             return
         }
         URLSession.shared.dataTask(with: url) { data, _, _ in
-            guard let data = data else { return }
+            guard let data else { return }
             Self.cache.setObject(data as NSData, forKey: url as NSURL)
             DispatchQueue.main.async {
                 pdfView.document = PDFDocument(data: data)

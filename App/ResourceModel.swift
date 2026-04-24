@@ -1,20 +1,14 @@
-//
-//  ResourceModel.swift
-//  App
-//
-//  Created by John Hanna on 3/26/26.
-//
 import SwiftUI
-import FirebaseFirestore
 import Combine
+import FirebaseFirestore
+
 struct Resource: Codable, Identifiable {
     let id = UUID()
     let title: String
     let url: String
 
     enum CodingKeys: String, CodingKey {
-        case title
-        case url
+        case title, url
     }
 }
 

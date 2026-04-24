@@ -1,4 +1,3 @@
-
 import Foundation
 import AVKit
 import AVFoundation
@@ -19,7 +18,6 @@ class AudioPlayerViewModel: ObservableObject {
     @Published var sleepTimeRemaining: TimeInterval = 0
 
     private var sleepTimer: Timer?
-
     private var player: AVPlayer?
     private var timeObserver: Any?
     private var statusCancellable: AnyCancellable?
@@ -46,8 +44,7 @@ class AudioPlayerViewModel: ObservableObject {
 
         let savedTime = UserDefaults.standard.double(forKey: "playpos_\(fileID)")
         if savedTime > 0 {
-            let cmTime = CMTime(seconds: savedTime, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-            player.seek(to: cmTime)
+            player.seek(to: CMTime(seconds: savedTime, preferredTimescale: CMTimeScale(NSEC_PER_SEC)))
             currentTime = savedTime
         }
 
@@ -69,8 +66,7 @@ class AudioPlayerViewModel: ObservableObject {
         currentTime = 0
         duration = 1
 
-        let item = AVPlayerItem(url: url)
-        player?.replaceCurrentItem(with: item)
+        player?.replaceCurrentItem(with: AVPlayerItem(url: url))
 
         setupDuration()
         addTimeObserver()
@@ -78,8 +74,7 @@ class AudioPlayerViewModel: ObservableObject {
 
         let savedTime = UserDefaults.standard.double(forKey: "playpos_\(fileID)")
         if savedTime > 0 {
-            let cmTime = CMTime(seconds: savedTime, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-            player?.seek(to: cmTime)
+            player?.seek(to: CMTime(seconds: savedTime, preferredTimescale: CMTimeScale(NSEC_PER_SEC)))
             currentTime = savedTime
         }
 
@@ -135,7 +130,7 @@ class AudioPlayerViewModel: ObservableObject {
     // MARK: - Controls
 
     func togglePlay() {
-        guard let player = player else { return }
+        guard let player else { return }
         if isPlaying {
             player.pause()
         } else {
@@ -151,8 +146,7 @@ class AudioPlayerViewModel: ObservableObject {
     }
 
     func seek(to time: Double) {
-        let cmTime = CMTime(seconds: time, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-        player?.seek(to: cmTime)
+        player?.seek(to: CMTime(seconds: time, preferredTimescale: CMTimeScale(NSEC_PER_SEC)))
         updateNowPlaying()
     }
 
@@ -165,7 +159,7 @@ class AudioPlayerViewModel: ObservableObject {
     // MARK: - Time Observer
 
     private func addTimeObserver() {
-        guard let player = player else { return }
+        guard let player else { return }
         let interval = CMTime(seconds: 0.5, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             guard let self else { return }
@@ -237,14 +231,13 @@ class AudioPlayerViewModel: ObservableObject {
     // MARK: - Now Playing
 
     private func updateNowPlaying() {
-        let info: [String: Any] = [
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: trackTitle,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(playbackRate) : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0
         ]
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 
