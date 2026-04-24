@@ -196,11 +196,6 @@ struct ContentView: View {
                 OfflineBanner()
             }
         }
-        .safeAreaInset(edge: .top) {
-            if networkMonitor.isOffline {
-                OfflineBanner()
-            }
-        }
     }
 }
 
