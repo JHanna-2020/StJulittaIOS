@@ -157,7 +157,7 @@ struct DriveResponse: Decodable {
     let files: [DriveFile]
 }
 
-struct DriveFile: Decodable, Identifiable {
+struct DriveFile: Codable, Identifiable {
     let id: String
     let name: String
     let mimeType: String
@@ -172,8 +172,27 @@ struct DriveFile: Decodable, Identifiable {
 class DriveService: ObservableObject {
     @Published var files: [DriveFile] = []
     @Published var isLoading = false
+    @Published var isOffline = false
+
+    private func cacheKey(for folderID: String) -> String { "drive_files_\(folderID)" }
+
+    private func loadCache(folderID: String) {
+        let key = cacheKey(for: folderID)
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let cached = try? JSONDecoder().decode([DriveFile].self, from: data) else { return }
+        files = cached
+    }
+
+    private func saveCache(files: [DriveFile], folderID: String) {
+        let key = cacheKey(for: folderID)
+        if let encoded = try? JSONEncoder().encode(files) {
+            UserDefaults.standard.set(encoded, forKey: key)
+        }
+    }
 
     func fetchFiles(folderID: String) {
+        loadCache(folderID: folderID)
+
         guard let workerURL = URL(string: "https://api.media-d35.workers.dev/") else { return }
 
         isLoading = true
@@ -187,20 +206,28 @@ class DriveService: ObservableObject {
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
 
         URLSession.shared.dataTask(with: request) { data, _, error in
-            if let error = error {
-                #if DEBUG
-                print("Drive network error:", error.localizedDescription)
-                #endif
-                DispatchQueue.main.async { self.isLoading = false }
+            if error != nil {
+                DispatchQueue.main.async {
+                    self.isLoading = false
+                    self.isOffline = true
+                }
                 return
             }
-            guard let data else {
-                DispatchQueue.main.async { self.isLoading = false }
+            guard let data = data else {
+                DispatchQueue.main.async {
+                    self.isLoading = false
+                    self.isOffline = true
+                }
                 return
             }
             DispatchQueue.main.async {
                 if let decoded = try? JSONDecoder().decode(DriveResponse.self, from: data) {
-                    self.files = decoded.files.sorted { $0.name < $1.name }
+                    let sorted = decoded.files.sorted { $0.name < $1.name }
+                    self.files = sorted
+                    self.isOffline = false
+                    self.saveCache(files: sorted, folderID: folderID)
+                } else {
+                    self.isOffline = self.files.isEmpty ? true : true
                 }
                 self.isLoading = false
             }

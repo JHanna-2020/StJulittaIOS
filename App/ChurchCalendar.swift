@@ -379,6 +379,7 @@ struct GoogleResponse: Decodable {
 
 class CalendarService: ObservableObject {
     @Published var events: [CalendarEvent] = []
+    @Published var isOffline = false
 
     private let calendarID = "admin@stjulittapearland.org"
     private let cacheKey = "cached_calendar_events"
@@ -399,16 +400,25 @@ class CalendarService: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["service": "calendar", "endpoint": endpoint])
 
-        URLSession.shared.dataTask(with: request) { data, _, _ in
-            guard let data else { return }
+        URLSession.shared.dataTask(with: request) { data, _, error in
+            if error != nil {
+                DispatchQueue.main.async { self.isOffline = true }
+                return
+            }
+            guard let data = data else {
+                DispatchQueue.main.async { self.isOffline = true }
+                return
+            }
             DispatchQueue.main.async {
                 do {
                     let result = try JSONDecoder().decode(GoogleResponse.self, from: data)
                     self.events = result.items
+                    self.isOffline = false
                     if let encoded = try? JSONEncoder().encode(result.items) {
                         UserDefaults.standard.set(encoded, forKey: self.cacheKey)
                     }
                 } catch {
+                    self.isOffline = true
                     #if DEBUG
                     print("Decoding error:", error)
                     #endif
