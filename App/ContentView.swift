@@ -478,6 +478,9 @@ private struct PersonalTabView: View {
                             NavigationLink { RemindersView() } label: {
                                 GridItemView(image: "prayer", title: "Reminders", fontSize: appFontSize)
                             }
+                            NavigationLink { PersonalNotesView() } label: {
+                                GridItemView(image: "notes_icon", title: "Notes", fontSize: appFontSize, isSystemImage: false)
+                            }
                         }
                         .padding(.bottom, 32)
                     }

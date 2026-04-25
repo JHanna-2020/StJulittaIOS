@@ -11,7 +11,7 @@ private struct OnboardingPage {
 }
 
 private let onboardingPages: [OnboardingPage] = [
-    OnboardingPage(image: "cross",         isSystemImage: false, title: "Welcome to St. Julitta",  description: "Your digital home for St. Julitta Coptic Orthodox Church in Pearland, TX.",             color: .accentColor, tab: nil,        tabIcon: nil),
+    OnboardingPage(image: "cross",         isSystemImage: false, title: "Welcome to the St. Julitta Pearland App",  description: "Your digital home for St. Julitta Coptic Orthodox Church in Pearland, TX.",             color: .accentColor, tab: nil,        tabIcon: nil),
     OnboardingPage(image: "announcements", isSystemImage: false, title: "Announcements",            description: "Receive the latest news and updates from the church, with image and PDF attachments.",   color: .blue,        tab: "Church",   tabIcon: "building.columns"),
     OnboardingPage(image: "cal",           isSystemImage: false, title: "Church Calendar",          description: "Browse upcoming services, Coptic feasts, and events — all in one place.",               color: .orange,      tab: "Church",   tabIcon: "building.columns"),
     OnboardingPage(image: "nc",            isSystemImage: false, title: "New Members",              description: "New to the church? Fill out the new member form to get connected with the community.",   color: .teal,        tab: "Church",   tabIcon: "building.columns"),
@@ -23,6 +23,7 @@ private let onboardingPages: [OnboardingPage] = [
     OnboardingPage(image: "apps",          isSystemImage: false, title: "Resources",                description: "Access a curated list of spiritual and educational resources for your faith journey.",  color: .cyan,        tab: "Media",    tabIcon: "music.note.list"),
     OnboardingPage(image: "socials",       isSystemImage: false, title: "Socials",                  description: "Follow St. Julitta on YouTube, Facebook, Instagram, and visit our website.",           color: .blue,        tab: "Media",    tabIcon: "music.note.list"),
     OnboardingPage(image: "prayer",        isSystemImage: false, title: "Reminders",                description: "Set personal reminders for daily prayers and keep your spiritual routine on track.",    color: .green,       tab: "Personal", tabIcon: "person.crop.circle"),
+    OnboardingPage(image: "notes_icon",     isSystemImage: false,  title: "Notes",                    description: "Write and save personal notes — sermon reflections, scripture thoughts, and more.",    color: .yellow,      tab: "Personal", tabIcon: "person.crop.circle"),
     OnboardingPage(image: "settings",      isSystemImage: false, title: "Settings",                 description: "Customize your font size, appearance, and notification preferences.",                   color: .gray,        tab: "Settings", tabIcon: "gearshape"),
 ]
 
