@@ -3,7 +3,10 @@ import FirebaseAuth
 import FirebaseFirestore
 import FirebaseMessaging
 import FirebaseCore
+import FirebaseStorage
+import PhotosUI
 import UserNotifications
+import UniformTypeIdentifiers
 
 // MARK: - App Delegate (Push Notifications Setup)
 
@@ -191,6 +194,13 @@ struct AdminNotificationView: View {
     @State private var showLogoutConfirm = false
     @State private var recentAnnouncements: [SentAnnouncement] = []
 
+    @State private var selectedImage: UIImage?
+    @State private var selectedImageItem: PhotosPickerItem?
+    @State private var selectedPDFData: Data?
+    @State private var selectedPDFName: String?
+    @State private var showDocumentPicker = false
+    @State private var isUploadingAttachment = false
+
     private let maxChars = 300
 
     enum SendState {
@@ -243,6 +253,92 @@ struct AdminNotificationView: View {
                         Spacer()
                     }
 
+                    HStack(spacing: 10) {
+                        PhotosPicker(
+                            selection: $selectedImageItem,
+                            matching: .images,
+                            photoLibrary: .shared()
+                        ) {
+                            Label("Add Image", systemImage: "photo")
+                                .font(.system(size: fontSize - 1))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 38)
+                                .background(Color(.systemGroupedBackground))
+                                .cornerRadius(8)
+                        }
+                        .onChange(of: selectedImageItem) { item in
+                            Task {
+                                if let data = try? await item?.loadTransferable(type: Data.self),
+                                   let image = UIImage(data: data) {
+                                    selectedImage = image
+                                    selectedPDFData = nil
+                                    selectedPDFName = nil
+                                }
+                            }
+                        }
+
+                        Button {
+                            showDocumentPicker = true
+                        } label: {
+                            Label("Add PDF", systemImage: "doc.fill")
+                                .font(.system(size: fontSize - 1))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 38)
+                                .background(Color(.systemGroupedBackground))
+                                .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+                        .sheet(isPresented: $showDocumentPicker) {
+                            DocumentPicker { data, name in
+                                selectedPDFData = data
+                                selectedPDFName = name
+                                selectedImage = nil
+                                selectedImageItem = nil
+                            }
+                        }
+                    }
+
+                    if let image = selectedImage {
+                        HStack(spacing: 10) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 60, height: 60)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            Text("Image selected")
+                                .font(.system(size: fontSize - 2))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button { selectedImage = nil; selectedImageItem = nil } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(10)
+                        .background(Color(.systemGroupedBackground))
+                        .cornerRadius(8)
+                    } else if let pdfName = selectedPDFName {
+                        HStack(spacing: 10) {
+                            Image(systemName: "doc.fill")
+                                .foregroundColor(.accentColor)
+                                .font(.system(size: 24))
+                            Text(pdfName)
+                                .font(.system(size: fontSize - 2))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                            Spacer()
+                            Button { selectedPDFData = nil; selectedPDFName = nil } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(10)
+                        .background(Color(.systemGroupedBackground))
+                        .cornerRadius(8)
+                    }
+
                     switch sendState {
                     case .success:
                         HStack(spacing: 8) {
@@ -277,7 +373,7 @@ struct AdminNotificationView: View {
                         .foregroundColor(.white)
                         .cornerRadius(12)
                     }
-                    .disabled(message.trimmingCharacters(in: .whitespaces).isEmpty || {
+                    .disabled(message.trimmingCharacters(in: .whitespaces).isEmpty || isUploadingAttachment || {
                         if case .sending = sendState { return true }
                         return false
                     }())
@@ -369,6 +465,17 @@ struct AdminNotificationView: View {
                     return
                 }
 
+                var attachmentURL: String?
+                var attachmentType: String?
+                if selectedImage != nil || selectedPDFData != nil {
+                    DispatchQueue.main.async { isUploadingAttachment = true }
+                    if let result = try await uploadAttachment() {
+                        attachmentURL = result.url
+                        attachmentType = result.type
+                    }
+                    DispatchQueue.main.async { isUploadingAttachment = false }
+                }
+
                 let token = try await user.getIDToken()
                 req.httpBody = try JSONSerialization.data(withJSONObject: [
                     "service": "notify",
@@ -387,10 +494,20 @@ struct AdminNotificationView: View {
                         if status == 200 {
                             sendState = .success
                             message = ""
-                            Firestore.firestore().collection("notifications").addDocument(data: [
+                            selectedImage = nil
+                            selectedImageItem = nil
+                            selectedPDFData = nil
+                            selectedPDFName = nil
+
+                            var docData: [String: Any] = [
                                 "message": trimmed,
                                 "timestamp": FieldValue.serverTimestamp()
-                            ])
+                            ]
+                            if let url = attachmentURL, let type = attachmentType {
+                                docData["attachmentURL"] = url
+                                docData["attachmentType"] = type
+                            }
+                            Firestore.firestore().collection("notifications").addDocument(data: docData)
                             loadRecent()
                         } else if let data, let responseString = String(data: data, encoding: .utf8) {
                             sendState = .failure("\(responseString) (\(status))")
@@ -401,9 +518,32 @@ struct AdminNotificationView: View {
                 }.resume()
 
             } catch {
-                DispatchQueue.main.async { sendState = .failure(error.localizedDescription) }
+                DispatchQueue.main.async {
+                    isUploadingAttachment = false
+                    sendState = .failure(error.localizedDescription)
+                }
             }
         }
+    }
+
+    private func uploadAttachment() async throws -> (url: String, type: String)? {
+        let folderRef = Storage.storage().reference().child("announcements/\(UUID().uuidString)")
+        if let image = selectedImage, let data = image.jpegData(compressionQuality: 0.8) {
+            let ref = folderRef.child("attachment.jpg")
+            let metadata = StorageMetadata()
+            metadata.contentType = "image/jpeg"
+            _ = try await ref.putDataAsync(data, metadata: metadata)
+            let downloadURL = try await ref.downloadURL()
+            return (downloadURL.absoluteString, "image")
+        } else if let data = selectedPDFData {
+            let ref = folderRef.child(selectedPDFName ?? "attachment.pdf")
+            let metadata = StorageMetadata()
+            metadata.contentType = "application/pdf"
+            _ = try await ref.putDataAsync(data, metadata: metadata)
+            let downloadURL = try await ref.downloadURL()
+            return (downloadURL.absoluteString, "pdf")
+        }
+        return nil
     }
 
     private func deleteAnnouncement(_ item: SentAnnouncement) {
@@ -502,6 +642,35 @@ struct SentAnnouncement: Identifiable {
     let id: String
     let message: String
     let timestamp: Date
+}
+
+// MARK: - Document Picker
+
+struct DocumentPicker: UIViewControllerRepresentable {
+    var onPick: (Data, String) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.pdf])
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (Data, String) -> Void
+        init(onPick: @escaping (Data, String) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first,
+                  url.startAccessingSecurityScopedResource(),
+                  let data = try? Data(contentsOf: url) else { return }
+            url.stopAccessingSecurityScopedResource()
+            onPick(data, url.lastPathComponent)
+        }
+    }
 }
 
 // MARK: - Admin Playlist View
