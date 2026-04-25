@@ -54,7 +54,7 @@ class AudioPlayerViewModel: ObservableObject {
     }
 
     func loadTrack(url: URL, title: String, fileID: String) {
-        if !self.fileID.isEmpty {
+        if !self.fileID.isEmpty && !trackFinished {
             UserDefaults.standard.set(currentTime, forKey: "playpos_\(self.fileID)")
         }
         removeTimeObserver()

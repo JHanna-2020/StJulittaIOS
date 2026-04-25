@@ -5,6 +5,7 @@ import Combine
 
 struct AppViewController: View {
     @State private var showLoading = true
+    @State private var showOnboarding = false
     @AppStorage("theme") private var theme: String = "system"
 
     private func prepareApp() async {
@@ -13,6 +14,14 @@ struct AppViewController: View {
             for name in imageNames {
                 group.addTask { _ = UIImage(named: name) }
             }
+        }
+    }
+
+    private func checkOnboarding() {
+        let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let seen = UserDefaults.standard.string(forKey: "lastOnboardedVersion") ?? ""
+        if seen != current {
+            showOnboarding = true
         }
     }
 
@@ -25,10 +34,14 @@ struct AppViewController: View {
                         Task {
                             await prepareApp()
                             showLoading = false
+                            checkOnboarding()
                         }
                     }
             } else {
                 ContentView()
+                    .fullScreenCover(isPresented: $showOnboarding) {
+                        OnboardingView(isPresented: $showOnboarding)
+                    }
             }
         }
         .animation(.easeInOut(duration: 0.5), value: showLoading)

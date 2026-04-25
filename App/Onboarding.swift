@@ -1,0 +1,163 @@
+import SwiftUI
+
+private struct OnboardingPage {
+    let image: String
+    let isSystemImage: Bool
+    let title: String
+    let description: String
+    let color: Color
+    let tab: String?          // nil for the welcome page
+    let tabIcon: String?      // SF Symbol for the tab
+}
+
+private let onboardingPages: [OnboardingPage] = [
+    OnboardingPage(image: "cross",         isSystemImage: false, title: "Welcome to St. Julitta",  description: "Your digital home for St. Julitta Coptic Orthodox Church in Pearland, TX.",             color: .accentColor, tab: nil,        tabIcon: nil),
+    OnboardingPage(image: "announcements", isSystemImage: false, title: "Announcements",            description: "Receive the latest news and updates from the church, with image and PDF attachments.",   color: .blue,        tab: "Church",   tabIcon: "building.columns"),
+    OnboardingPage(image: "cal",           isSystemImage: false, title: "Church Calendar",          description: "Browse upcoming services, Coptic feasts, and events — all in one place.",               color: .orange,      tab: "Church",   tabIcon: "building.columns"),
+    OnboardingPage(image: "nc",            isSystemImage: false, title: "New Members",              description: "New to the church? Fill out the new member form to get connected with the community.",   color: .teal,        tab: "Church",   tabIcon: "building.columns"),
+    OnboardingPage(image: "com",           isSystemImage: false, title: "Signal Group",             description: "Join the church Signal group to stay connected with other members.",                     color: .green,       tab: "Church",   tabIcon: "building.columns"),
+    OnboardingPage(image: "coc",           isSystemImage: false, title: "About",                    description: "Learn about St. Julitta Coptic Orthodox Church and the Coptic Orthodox Diocese.",       color: .indigo,      tab: "Church",   tabIcon: "building.columns"),
+    OnboardingPage(image: "donation",      isSystemImage: false, title: "Donation",                 description: "Support the church and its ministries through a donation.",                             color: .pink,        tab: "Church",   tabIcon: "building.columns"),
+    OnboardingPage(image: "sermons",       isSystemImage: false, title: "Recordings",               description: "Watch and listen to Sunday sermons, Bible studies, and Orthodox Faith recordings.",     color: .red,         tab: "Media",    tabIcon: "music.note.list"),
+    OnboardingPage(image: "hymns",         isSystemImage: false, title: "Hymns Corner",             description: "Browse Coptic hymns — listen to audio, view PDFs, or follow along on the web.",        color: .purple,      tab: "Media",    tabIcon: "music.note.list"),
+    OnboardingPage(image: "apps",          isSystemImage: false, title: "Resources",                description: "Access a curated list of spiritual and educational resources for your faith journey.",  color: .cyan,        tab: "Media",    tabIcon: "music.note.list"),
+    OnboardingPage(image: "socials",       isSystemImage: false, title: "Socials",                  description: "Follow St. Julitta on YouTube, Facebook, Instagram, and visit our website.",           color: .blue,        tab: "Media",    tabIcon: "music.note.list"),
+    OnboardingPage(image: "prayer",        isSystemImage: false, title: "Reminders",                description: "Set personal reminders for daily prayers and keep your spiritual routine on track.",    color: .green,       tab: "Personal", tabIcon: "person.crop.circle"),
+    OnboardingPage(image: "settings",      isSystemImage: false, title: "Settings",                 description: "Customize your font size, appearance, and notification preferences.",                   color: .gray,        tab: "Settings", tabIcon: "gearshape"),
+]
+
+struct OnboardingView: View {
+    @AppStorage("appFontSize") private var appFontSize: Double = 16
+    @Binding var isPresented: Bool
+    @State private var currentPage = 0
+
+    var body: some View {
+        ZStack {
+            Color(.systemBackground).ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                TabView(selection: $currentPage) {
+                    ForEach(Array(onboardingPages.enumerated()), id: \.offset) { index, page in
+                        OnboardingPageView(page: page, fontSize: appFontSize)
+                            .tag(index)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+
+                HStack(spacing: 8) {
+                    ForEach(0..<onboardingPages.count, id: \.self) { index in
+                        Circle()
+                            .fill(index == currentPage ? Color.accentColor : Color(.systemGray4))
+                            .frame(
+                                width: index == currentPage ? 10 : 7,
+                                height: index == currentPage ? 10 : 7
+                            )
+                            .animation(.spring(), value: currentPage)
+                    }
+                }
+                .padding(.top, 16)
+
+                VStack(spacing: 12) {
+                    if currentPage < onboardingPages.count - 1 {
+                        Button {
+                            withAnimation { currentPage += 1 }
+                        } label: {
+                            Text("Next")
+                                .font(.system(size: appFontSize, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .background(Color.accentColor)
+                                .foregroundColor(.white)
+                                .cornerRadius(14)
+                        }
+
+                        Button { dismiss() } label: {
+                            Text("Skip")
+                                .font(.system(size: appFontSize - 1))
+                                .foregroundColor(.secondary)
+                        }
+                    } else {
+                        Button { dismiss() } label: {
+                            Text("Get Started")
+                                .font(.system(size: appFontSize, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 52)
+                                .background(Color.accentColor)
+                                .foregroundColor(.white)
+                                .cornerRadius(14)
+                        }
+                    }
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, 24)
+                .padding(.bottom, 40)
+            }
+        }
+    }
+
+    private func dismiss() {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        UserDefaults.standard.set(version, forKey: "lastOnboardedVersion")
+        isPresented = false
+    }
+}
+
+private struct OnboardingPageView: View {
+    let page: OnboardingPage
+    let fontSize: Double
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Spacer()
+
+            ZStack {
+                Circle()
+                    .fill(page.color.opacity(0.12))
+                    .frame(width: 150, height: 150)
+                if page.isSystemImage {
+                    Image(systemName: page.image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 64, height: 64)
+                        .foregroundColor(page.color)
+                } else {
+                    Image(page.image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 84, height: 84)
+                }
+            }
+
+            VStack(spacing: 12) {
+                if let tab = page.tab, let tabIcon = page.tabIcon {
+                    HStack(spacing: 5) {
+                        Image(systemName: tabIcon)
+                            .font(.system(size: fontSize - 3, weight: .semibold))
+                        Text(tab)
+                            .font(.system(size: fontSize - 3, weight: .semibold))
+                    }
+                    .foregroundColor(page.color)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(page.color.opacity(0.12))
+                    .cornerRadius(20)
+                }
+
+                Text(page.title)
+                    .font(.system(size: fontSize + 10, weight: .bold))
+                    .multilineTextAlignment(.center)
+
+                Text(page.description)
+                    .font(.system(size: fontSize))
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4)
+                    .padding(.horizontal, 8)
+            }
+
+            Spacer()
+            Spacer()
+        }
+        .padding(.horizontal, 32)
+    }
+}
