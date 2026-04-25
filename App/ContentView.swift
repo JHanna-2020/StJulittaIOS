@@ -144,8 +144,8 @@ private struct TabHeader: View {
                 .resizable()
                 .scaledToFill()
                 .frame(
-                    width: compact ? 70 : 200,
-                    height: compact ? 70 : 299
+                    width: compact ? 72 : 147,
+                    height: compact ? 110 : 220
                 )
                 .clipShape(compact ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 20)))
                 .overlay(

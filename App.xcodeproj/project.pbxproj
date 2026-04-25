@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		52303A5C2F9C3D9E001B3B4B /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 52303A5B2F9C3D9E001B3B4B /* FirebaseStorage */; };
 		529724F02F781BF100A35EC9 /* YouTubeiOSPlayerHelper in Frameworks */ = {isa = PBXBuildFile; productRef = 529724EF2F781BF100A35EC9 /* YouTubeiOSPlayerHelper */; };
 		529724F32F781C7200A35EC9 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 529724F22F781C7200A35EC9 /* FirebaseAuth */; };
 		529724F52F781C7200A35EC9 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 529724F42F781C7200A35EC9 /* FirebaseCore */; };
@@ -78,6 +79,7 @@
 				529724F02F781BF100A35EC9 /* YouTubeiOSPlayerHelper in Frameworks */,
 				529724F72F781C7200A35EC9 /* FirebaseFirestore in Frameworks */,
 				529724F92F781C7200A35EC9 /* FirebaseFunctions in Frameworks */,
+				52303A5C2F9C3D9E001B3B4B /* FirebaseStorage in Frameworks */,
 				529724F52F781C7200A35EC9 /* FirebaseCore in Frameworks */,
 				529724F32F781C7200A35EC9 /* FirebaseAuth in Frameworks */,
 			);
@@ -154,6 +156,7 @@
 				529724F62F781C7200A35EC9 /* FirebaseFirestore */,
 				529724F82F781C7200A35EC9 /* FirebaseFunctions */,
 				529724FA2F781C7200A35EC9 /* FirebaseMessaging */,
+				52303A5B2F9C3D9E001B3B4B /* FirebaseStorage */,
 			);
 			productName = App;
 			productReference = 526B07562F5B9C3B002AA5EE /* App.app */;
@@ -651,6 +654,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		52303A5B2F9C3D9E001B3B4B /* FirebaseStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 529724F12F781C7200A35EC9 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseStorage;
+		};
 		529724EF2F781BF100A35EC9 /* YouTubeiOSPlayerHelper */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 529724EE2F781BC800A35EC9 /* XCRemoteSwiftPackageReference "youtube-ios-player-helper" */;
