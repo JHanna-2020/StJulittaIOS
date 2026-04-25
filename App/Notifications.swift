@@ -82,7 +82,7 @@ struct AdminLoginView: View {
                 loginForm
             }
         }
-        .navigationTitle("Priest Access")
+        .navigationTitle("Priest/Admin Access")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if Auth.auth().currentUser != nil {

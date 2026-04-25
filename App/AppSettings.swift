@@ -15,6 +15,7 @@ struct AppSettingsView: View {
     @AppStorage("appFontSize") var appFontSize: Double = 16
     @AppStorage("announcementNotificationsEnabled") var announcementNotificationsEnabled = true
     @AppStorage("reminderNotificationsEnabled") var reminderNotificationsEnabled = true
+    @State private var showOnboarding = false
 
     var body: some View {
 
@@ -94,6 +95,16 @@ struct AppSettingsView: View {
             }
 
             Section {
+                Button {
+                    UserDefaults.standard.removeObject(forKey: "lastOnboardedVersion")
+                    showOnboarding = true
+                } label: {
+                    Label("App Tour", systemImage: "hand.wave")
+                        .font(.system(size: appFontSize))
+                }
+            }
+
+            Section {
                 NavigationLink(destination: AdminLoginView()) {
                     Label("Priest / Admin Access", systemImage: "lock.shield")
                         .font(.system(size: appFontSize))
@@ -102,5 +113,8 @@ struct AppSettingsView: View {
 
         }
         .navigationTitle("Settings")
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView(isPresented: $showOnboarding)
+        }
     }
 }
