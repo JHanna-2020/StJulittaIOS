@@ -1,5 +1,6 @@
 import SwiftUI
 import SafariServices
+import UIKit
 
 // MARK: - Models
 
@@ -87,8 +88,10 @@ private struct HeaderSection: View {
 
                 Image("img")
                     .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 300, maxHeight: 300)
+                    .scaledToFill()
+                    .frame(width: 147, height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.red, lineWidth: 1.5))
 
                 Text("Please fill out your information below so we can get to know you better.")
                     .font(.system(size: fontSize))

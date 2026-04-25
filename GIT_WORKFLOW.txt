@@ -1,0 +1,82 @@
+GIT WORKFLOW — St. Julitta iOS App
+=====================================
+
+DAILY WORKFLOW
+--------------
+1. Start fresh from main:
+   git checkout main
+   git pull origin main
+
+2. Create a feature branch:
+   git checkout -b feature/your-feature-name
+   (prefix options: feature/, fix/, chore/)
+
+3. Do your work in Xcode, then commit:
+   git add FileName.swift
+   git commit -m "Short description of what you did"
+
+4. Push your branch:
+   git push -u origin feature/your-feature-name
+
+5. Go to github.com/JHanna-2020/StJulittaIOS
+   - Click "Compare & pull request"
+   - Add a title and description
+   - Click "Create pull request"
+
+6. Merge the PR on GitHub, then clean up locally:
+   git checkout main
+   git pull origin main
+   git branch -d feature/your-feature-name
+
+
+COMMIT MESSAGE TIPS
+-------------------
+- Use present tense: "Add search to Hymns page"
+- Keep it short and clear
+- One logical change per commit
+
+
+COMMON COMMANDS
+---------------
+Check what has changed:
+   git status
+
+See what you changed in a file:
+   git diff
+
+Undo changes to a file (before committing):
+   git restore FileName.swift
+
+Delete a branch that has been merged:
+   git branch -d feature/branch-name
+
+Force delete a branch (if not fully merged):
+   git branch -D feature/branch-name
+
+Update your remote URL:
+   git remote set-url origin https://github.com/JHanna-2020/StJulittaIOS.git
+
+
+BRANCH PROTECTION RULES
+------------------------
+- Direct pushes to main are blocked
+- All changes must go through a pull request
+- When the team grows to 3-4 people, set required approvals to 1
+
+
+TROUBLESHOOTING
+---------------
+Push rejected (remote has new commits):
+   git pull origin main --no-rebase
+   git push
+
+Merge conflict:
+   - Open the conflicted file and look for <<<<<<, =======, >>>>>>>
+   - Keep the code you want, delete the conflict markers
+   - git add FileName.swift
+   - git commit
+
+Accidentally committed to main:
+   git checkout -b feature/rescue-branch
+   git push -u origin feature/rescue-branch
+   (then open a PR from that branch)
