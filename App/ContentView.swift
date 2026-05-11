@@ -284,6 +284,9 @@ private struct ChurchTabView: View {
                             NavigationLink { Donation() } label: {
                                 GridItemView(image: "donation", title: "Donation", fontSize: appFontSize)
                             }
+                            NavigationLink { ConfessionsView() } label: {
+                                GridItemView(image: "confession", title: "Confessions", fontSize: appFontSize)
+                            }
                         }
                         .padding(.bottom, 16)
                     }

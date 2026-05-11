@@ -403,6 +403,16 @@ struct AdminNotificationView: View {
                     }
                 }
 
+                NavigationLink { AdminConfessionsView() } label: {
+                    Label("Manage Confessions", systemImage: "clock.badge.checkmark")
+                        .font(.system(size: fontSize))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .foregroundColor(.primary)
+                        .cornerRadius(12)
+                }
+
                 NavigationLink { AdminPlaylistView() } label: {
                     Label("Manage Playlists", systemImage: "music.note.list")
                         .font(.system(size: fontSize))
