@@ -49,12 +49,21 @@ class ConfessionStore: ObservableObject {
             "bookedPhone": phone
         ], completion: completion)
     }
+
+    func cancel(slot: ConfessionSlot, completion: @escaping (Error?) -> Void) {
+        Firestore.firestore().collection("confession_slots").document(slot.id).updateData([
+            "isBooked": false,
+            "bookedName": "",
+            "bookedPhone": ""
+        ], completion: completion)
+    }
 }
 
 // MARK: - User-Facing View
 
 struct ConfessionsView: View {
     @AppStorage("appFontSize") private var fontSize: Double = 16
+    @AppStorage("myBookedSlotID") private var myBookedSlotID: String = ""
     @StateObject private var store = ConfessionStore()
     @State private var selectedSlot: ConfessionSlot?
 
@@ -101,8 +110,14 @@ struct ConfessionsView: View {
                                 .padding(.horizontal, 4)
 
                             ForEach(slots) { slot in
-                                SlotRow(slot: slot, fontSize: fontSize) {
+                                SlotRow(
+                                    slot: slot,
+                                    fontSize: fontSize,
+                                    isMyBooking: slot.id == myBookedSlotID
+                                ) {
                                     selectedSlot = slot
+                                } onCancel: {
+                                    cancelBooking(slot: slot)
                                 }
                             }
                         }
@@ -115,10 +130,44 @@ struct ConfessionsView: View {
         .navigationTitle("Confession Times")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selectedSlot) { slot in
-            BookingSheet(slot: slot, store: store, fontSize: fontSize)
+            BookingSheet(slot: slot, store: store, fontSize: fontSize) { bookedSlotID in
+                myBookedSlotID = bookedSlotID
+            }
         }
         .onAppear { store.startListening() }
         .onDisappear { store.stopListening() }
+    }
+
+    private func cancelBooking(slot: ConfessionSlot) {
+        let name = slot.bookedName
+        let phone = slot.bookedPhone
+        let dateTime = slot.dateTime
+        store.cancel(slot: slot) { error in
+            guard error == nil else { return }
+            myBookedSlotID = ""
+            notifyPriestOfCancellation(name: name, phone: phone, dateTime: dateTime)
+        }
+    }
+
+    private static let cancellationFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .full
+        f.timeStyle = .short
+        return f
+    }()
+
+    private func notifyPriestOfCancellation(name: String, phone: String, dateTime: Date) {
+        guard let url = URL(string: "https://api.media-d35.workers.dev") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "service": "confessionCancellation",
+            "name": name,
+            "phone": phone,
+            "dateTime": Self.cancellationFormatter.string(from: dateTime)
+        ])
+        URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
     }
 }
 
@@ -127,7 +176,11 @@ struct ConfessionsView: View {
 private struct SlotRow: View {
     let slot: ConfessionSlot
     let fontSize: Double
+    let isMyBooking: Bool
     let onTap: () -> Void
+    let onCancel: () -> Void
+
+    @State private var showCancelConfirm = false
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -136,31 +189,59 @@ private struct SlotRow: View {
     }()
 
     var body: some View {
-        Button(action: onTap) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Self.timeFormatter.string(from: slot.dateTime))
-                        .font(.system(size: fontSize, weight: .medium))
-                        .foregroundColor(.primary)
-                    Text("15 minutes")
-                        .font(.system(size: fontSize - 3))
-                        .foregroundColor(.secondary)
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Self.timeFormatter.string(from: slot.dateTime))
+                    .font(.system(size: fontSize, weight: .medium))
+                    .foregroundColor(.primary)
+                Text("15 minutes")
+                    .font(.system(size: fontSize - 3))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            if isMyBooking {
+                Button { showCancelConfirm = true } label: {
+                    Text("Cancel")
+                        .font(.system(size: fontSize - 2, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.red)
+                        .cornerRadius(8)
                 }
-                Spacer()
-                Text(slot.isBooked ? "Booked" : "Available")
+                .buttonStyle(.plain)
+            } else if slot.isBooked {
+                Text("Booked")
                     .font(.system(size: fontSize - 2, weight: .semibold))
-                    .foregroundColor(slot.isBooked ? .secondary : .white)
+                    .foregroundColor(.secondary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(slot.isBooked ? Color(.systemFill) : Color.accentColor)
+                    .background(Color(.systemFill))
                     .cornerRadius(8)
+            } else {
+                Button(action: onTap) {
+                    Text("Available")
+                        .font(.system(size: fontSize - 2, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.accentColor)
+                        .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
             }
-            .padding(14)
-            .background(Color(.secondarySystemGroupedBackground))
-            .cornerRadius(12)
         }
-        .buttonStyle(.plain)
-        .disabled(slot.isBooked)
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .cornerRadius(12)
+        .confirmationDialog(
+            "Cancel your confession appointment?",
+            isPresented: $showCancelConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Cancel Appointment", role: .destructive) { onCancel() }
+            Button("Keep Appointment", role: .cancel) {}
+        }
     }
 }
 
@@ -170,6 +251,7 @@ private struct BookingSheet: View {
     let slot: ConfessionSlot
     let store: ConfessionStore
     let fontSize: Double
+    let onBooked: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
@@ -299,6 +381,7 @@ private struct BookingSheet: View {
             if let error {
                 errorMessage = error.localizedDescription
             } else {
+                onBooked(slot.id)
                 notifyPriest(name: trimmedName, phone: trimmedPhone)
                 isSuccess = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
