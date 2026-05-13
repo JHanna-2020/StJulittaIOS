@@ -45,21 +45,11 @@ struct Announcements: View {
 
                             if let urlString = notification.attachmentURL,
                                let type = notification.attachmentType {
-                                if type == "image", let imageURL = URL(string: urlString) {
-                                    AsyncImage(url: imageURL) { phase in
-                                        if let image = phase.image {
-                                            image.resizable().scaledToFit().cornerRadius(10)
-                                        } else if phase.error != nil {
-                                            Label("Could not load image", systemImage: "photo")
-                                                .foregroundColor(.secondary)
-                                                .font(.system(size: appFontSize - 2))
-                                        } else {
-                                            ProgressView().frame(maxWidth: .infinity)
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .frame(maxHeight: 220)
-                                    .padding(.top, 4)
+                                if type == "image" {
+                                    AttachmentImageView(urlString: urlString, fontSize: appFontSize)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(maxHeight: 220)
+                                        .padding(.top, 4)
                                 } else if type == "pdf", let pdfURL = URL(string: urlString) {
                                     Button {
                                         UIApplication.shared.open(pdfURL)
@@ -156,6 +146,97 @@ class NotificationStore: ObservableObject {
 
     func stopListening() {
         listener?.remove()
+    }
+}
+
+struct AttachmentImageView: View {
+    let urlString: String
+    let fontSize: Double
+
+    @State private var showFullScreen = false
+    @State private var resolvedImage: UIImage?
+
+    var body: some View {
+        Group {
+            if let uiImage = resolvedImage {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFit()
+                    .cornerRadius(10)
+                    .onTapGesture { showFullScreen = true }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .onAppear { resolveImage() }
+        .fullScreenCover(isPresented: $showFullScreen) {
+            FullScreenImageViewer(image: resolvedImage, isPresented: $showFullScreen)
+        }
+    }
+
+    private func resolveImage() {
+        if urlString.hasPrefix("data:image"),
+           let commaIndex = urlString.firstIndex(of: ",") {
+            let b64 = String(urlString[urlString.index(after: commaIndex)...])
+            if let data = Data(base64Encoded: b64) {
+                resolvedImage = UIImage(data: data)
+            }
+        } else if let url = URL(string: urlString) {
+            URLSession.shared.dataTask(with: url) { data, _, _ in
+                if let data, let img = UIImage(data: data) {
+                    DispatchQueue.main.async { resolvedImage = img }
+                }
+            }.resume()
+        }
+    }
+}
+
+struct FullScreenImageViewer: View {
+    let image: UIImage?
+    @Binding var isPresented: Bool
+    @State private var scale: CGFloat = 1.0
+    @State private var offset: CGSize = .zero
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(scale)
+                    .offset(offset)
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { scale = max(1, $0) }
+                            .onEnded { _ in
+                                if scale < 1.2 { withAnimation { scale = 1; offset = .zero } }
+                            }
+                    )
+                    .gesture(
+                        DragGesture()
+                            .onChanged { if scale <= 1 { offset = $0.translation } }
+                            .onEnded { val in
+                                if scale <= 1 && abs(val.translation.height) > 80 {
+                                    isPresented = false
+                                } else {
+                                    withAnimation { offset = .zero }
+                                }
+                            }
+                    )
+            }
+
+            Button {
+                isPresented = false
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 30))
+                    .foregroundColor(.white)
+                    .shadow(radius: 4)
+            }
+            .padding(20)
+        }
     }
 }
 
