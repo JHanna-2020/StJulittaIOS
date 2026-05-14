@@ -156,6 +156,8 @@ struct AttachmentImageView: View {
     @State private var showFullScreen = false
     @State private var resolvedImage: UIImage?
 
+    private static let imageCache = NSCache<NSString, UIImage>()
+
     var body: some View {
         Group {
             if let uiImage = resolvedImage {
@@ -170,11 +172,14 @@ struct AttachmentImageView: View {
         }
         .onAppear { resolveImage() }
         .fullScreenCover(isPresented: $showFullScreen) {
-            FullScreenImageViewer(image: resolvedImage, isPresented: $showFullScreen)
+            if let uiImage = resolvedImage {
+                FullScreenImageViewer(image: uiImage, isPresented: $showFullScreen)
+            }
         }
     }
 
     private func resolveImage() {
+        guard resolvedImage == nil else { return }
         if urlString.hasPrefix("data:image"),
            let commaIndex = urlString.firstIndex(of: ",") {
             let b64 = String(urlString[urlString.index(after: commaIndex)...])
@@ -182,8 +187,13 @@ struct AttachmentImageView: View {
                 resolvedImage = UIImage(data: data)
             }
         } else if let url = URL(string: urlString) {
+            if let cached = Self.imageCache.object(forKey: urlString as NSString) {
+                resolvedImage = cached
+                return
+            }
             URLSession.shared.dataTask(with: url) { data, _, _ in
                 if let data, let img = UIImage(data: data) {
+                    Self.imageCache.setObject(img, forKey: urlString as NSString)
                     DispatchQueue.main.async { resolvedImage = img }
                 }
             }.resume()
@@ -192,7 +202,7 @@ struct AttachmentImageView: View {
 }
 
 struct FullScreenImageViewer: View {
-    let image: UIImage?
+    let image: UIImage
     @Binding var isPresented: Bool
     @State private var scale: CGFloat = 1.0
     @State private var offset: CGSize = .zero
@@ -201,31 +211,29 @@ struct FullScreenImageViewer: View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
 
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .scaleEffect(scale)
-                    .offset(offset)
-                    .gesture(
-                        MagnificationGesture()
-                            .onChanged { scale = max(1, $0) }
-                            .onEnded { _ in
-                                if scale < 1.2 { withAnimation { scale = 1; offset = .zero } }
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .scaleEffect(scale)
+                .offset(offset)
+                .gesture(
+                    MagnificationGesture()
+                        .onChanged { scale = max(1, $0) }
+                        .onEnded { _ in
+                            if scale < 1.2 { withAnimation { scale = 1; offset = .zero } }
+                        }
+                )
+                .gesture(
+                    DragGesture()
+                        .onChanged { if scale <= 1 { offset = $0.translation } }
+                        .onEnded { val in
+                            if scale <= 1 && abs(val.translation.height) > 80 {
+                                isPresented = false
+                            } else {
+                                withAnimation { offset = .zero }
                             }
-                    )
-                    .gesture(
-                        DragGesture()
-                            .onChanged { if scale <= 1 { offset = $0.translation } }
-                            .onEnded { val in
-                                if scale <= 1 && abs(val.translation.height) > 80 {
-                                    isPresented = false
-                                } else {
-                                    withAnimation { offset = .zero }
-                                }
-                            }
-                    )
-            }
+                        }
+                )
 
             Button {
                 isPresented = false
