@@ -5,6 +5,7 @@
 //  Created by John Hanna on 3/11/26.
 //
 import SwiftUI
+import Combine
 
 struct SermonPlaylistView: View {
 
@@ -81,7 +82,7 @@ struct SermonPlaylistView: View {
             api.fetchVideos()
             driveService.fetchFiles(folderID: Config.sermonsFolder)
         }
-        .onChange(of: driveService.files) { _, files in
+        .onChange(of: driveService.files) { files in
             let audioFiles = files.filter { $0.mimeType.contains("audio") }
             let pairs: [(String, DriveFile)] = audioFiles.map { ($0.nameWithoutExtension.lowercased(), $0) }
             audioLookup = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
