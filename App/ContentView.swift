@@ -84,9 +84,10 @@ struct LoadingScreen: View {
                     .frame(width: 120)
                     .padding(.vertical, 10)
 
-                Text("COC")
+                Text("Coptic Orthodox Church")
                     .foregroundColor(.white)
-                    .font(.system(size: appFontSize + 12, weight: .semibold))
+                    .font(.system(size: appFontSize + 4, weight: .semibold))
+                    .multilineTextAlignment(.center)
                     .shadow(color: .black.opacity(0.8), radius: 4, x: 2, y: 2)
 
                 Spacer()
@@ -113,20 +114,26 @@ struct GridItemView: View {
     let title: String
     let fontSize: Double
     var isSystemImage: Bool = false
+    var iconColor: Color = .accentColor
 
     var body: some View {
         VStack(spacing: 10) {
-            if isSystemImage {
-                Image(systemName: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 52, height: 52)
-                    .foregroundColor(.accentColor)
-            } else {
-                Image(image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 60, height: 60)
+            ZStack {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(iconColor.opacity(0.13))
+                    .frame(width: 66, height: 66)
+                if isSystemImage {
+                    Image(systemName: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 30, height: 30)
+                        .foregroundColor(iconColor)
+                } else {
+                    Image(image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 44, height: 44)
+                }
             }
 
             Text(title)
@@ -257,7 +264,7 @@ private struct ChurchTabView: View {
                         ) {
                             NavigationLink { Announcements().environmentObject(notificationStore) } label: {
                                 ZStack(alignment: .topTrailing) {
-                                    GridItemView(image: "announcements", title: "Announcements", fontSize: appFontSize)
+                                    GridItemView(image: "announcements", title: "Announcements", fontSize: appFontSize, iconColor: .orange)
                                     if notificationStore.unreadCount > 0 {
                                         Text("\(notificationStore.unreadCount)")
                                             .font(.system(size: 12, weight: .bold))
@@ -270,22 +277,25 @@ private struct ChurchTabView: View {
                                 }
                             }
                             NavigationLink { ChurchCalendar() } label: {
-                                GridItemView(image: "cal", title: "Church Calendar", fontSize: appFontSize)
+                                GridItemView(image: "cal", title: "Church Calendar", fontSize: appFontSize, iconColor: .blue)
                             }
                             NavigationLink { NewComersForm() } label: {
-                                GridItemView(image: "nc", title: "New Members", fontSize: appFontSize)
+                                GridItemView(image: "nc", title: "New Members", fontSize: appFontSize, iconColor: .green)
                             }
                             NavigationLink { SignalGroup() } label: {
-                                GridItemView(image: "com", title: "Signal Group", fontSize: appFontSize)
+                                GridItemView(image: "com", title: "Signal Group", fontSize: appFontSize, iconColor: .teal)
                             }
                             NavigationLink { About() } label: {
-                                GridItemView(image: "coc", title: "About", fontSize: appFontSize)
+                                GridItemView(image: "coc", title: "About", fontSize: appFontSize, iconColor: .purple)
                             }
                             NavigationLink { Donation() } label: {
-                                GridItemView(image: "donation", title: "Donation", fontSize: appFontSize)
+                                GridItemView(image: "donation", title: "Donation", fontSize: appFontSize, iconColor: .yellow)
                             }
                             NavigationLink { ConfessionsView() } label: {
-                                GridItemView(image: "confession", title: "Confessions", fontSize: appFontSize)
+                                GridItemView(image: "confession", title: "Confessions", fontSize: appFontSize, iconColor: .indigo)
+                            }
+                            NavigationLink { DiocesanQAView() } label: {
+                                GridItemView(image: "qa", title: "Diocese Q&A", fontSize: appFontSize, iconColor: .purple)
                             }
                         }
                         .padding(.bottom, 16)
@@ -413,40 +423,33 @@ private struct MediaTabView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-                    TabHeader(compact: true)
-
                     if showUI {
-                        Text("Media")
-                            .font(.system(size: appFontSize + 10, weight: .bold))
-                            .foregroundColor(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4)
-                            .padding(.top, 4)
-
                         LazyVGrid(
                             columns: [GridItem(.adaptive(minimum: 150), spacing: 16)],
                             spacing: 16
                         ) {
                             NavigationLink { Recordings() } label: {
-                                GridItemView(image: "sermons", title: "Recordings", fontSize: appFontSize)
+                                GridItemView(image: "sermons", title: "Recordings", fontSize: appFontSize, iconColor: .orange)
                             }
                             NavigationLink { Hymns() } label: {
-                                GridItemView(image: "hymns", title: "Hymns Corner", fontSize: appFontSize)
+                                GridItemView(image: "hymns", title: "Hymns Corner", fontSize: appFontSize, iconColor: .pink)
                             }
                             NavigationLink { ResourcesView() } label: {
-                                GridItemView(image: "apps", title: "Resources", fontSize: appFontSize)
+                                GridItemView(image: "apps", title: "Resources", fontSize: appFontSize, iconColor: .teal)
                             }
                             NavigationLink { Socials() } label: {
-                                GridItemView(image: "socials", title: "Socials", fontSize: appFontSize)
+                                GridItemView(image: "socials", title: "Socials", fontSize: appFontSize, iconColor: .blue)
                             }
                         }
                         .padding(.bottom, 32)
                     }
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, 16)
             }
             .scrollIndicators(.hidden)
             .background(Color(.systemGroupedBackground))
+            .navigationTitle("Media")
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { showUI = true }
             }
@@ -464,34 +467,27 @@ private struct PersonalTabView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-                    TabHeader(compact: true)
-
                     if showUI {
-                        Text("Personal")
-                            .font(.system(size: appFontSize + 10, weight: .bold))
-                            .foregroundColor(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4)
-                            .padding(.top, 4)
-
                         LazyVGrid(
                             columns: [GridItem(.adaptive(minimum: 150), spacing: 16)],
                             spacing: 16
                         ) {
                             NavigationLink { RemindersView() } label: {
-                                GridItemView(image: "prayer", title: "Reminders", fontSize: appFontSize)
+                                GridItemView(image: "prayer", title: "Reminders", fontSize: appFontSize, iconColor: .orange)
                             }
                             NavigationLink { PersonalNotesView() } label: {
-                                GridItemView(image: "notes_icon", title: "Notes", fontSize: appFontSize, isSystemImage: false)
+                                GridItemView(image: "notes_icon", title: "Notes", fontSize: appFontSize, isSystemImage: false, iconColor: .yellow)
                             }
                         }
                         .padding(.bottom, 32)
                     }
                 }
                 .padding(.horizontal, 20)
+                .padding(.top, 16)
             }
             .scrollIndicators(.hidden)
             .background(Color(.systemGroupedBackground))
+            .navigationTitle("Personal")
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { showUI = true }
             }
