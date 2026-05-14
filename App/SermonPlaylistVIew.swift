@@ -82,11 +82,9 @@ struct SermonPlaylistView: View {
             driveService.fetchFiles(folderID: Config.sermonsFolder)
         }
         .onChange(of: driveService.files) { _, files in
-            audioLookup = Dictionary(
-                files.filter { $0.mimeType.contains("audio") }
-                    .map { ($0.nameWithoutExtension.lowercased(), $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            let audioFiles = files.filter { $0.mimeType.contains("audio") }
+            let pairs: [(String, DriveFile)] = audioFiles.map { ($0.nameWithoutExtension.lowercased(), $0) }
+            audioLookup = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
         }
     }
 }
