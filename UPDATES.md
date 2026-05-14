@@ -1,5 +1,13 @@
 # St. Julitta iOS App — Update History
 
+## Sermon MP3 Audio & Download
+**PR #15 · `ui-changes`**
+- Sermon detail screen now shows a **Listen as Audio** card when a matching MP3 exists in Google Drive (matched by sermon title)
+- Added a **Download MP3** button with a live progress bar — on completion the iOS share sheet opens so the user can save the file to the Files app, AirDrop it, etc.
+- Added `Config.sermonsFolder` constant pointing to the Google Drive sermon folder
+
+---
+
 ## Announcements Improvements
 **PR #14 · `ui-changes`**
 - Images attached to announcements are now stored as compressed base64 directly in Firestore — no Firebase Storage plan required
