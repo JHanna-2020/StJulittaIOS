@@ -1,5 +1,14 @@
 # St. Julitta iOS App — Update History
 
+## Home Screen Widget
+**PR #22 · `feature/home-screen-widget`**
+- Added a WidgetKit extension showing the next upcoming church event on the iOS home screen
+- Supports small and medium widget sizes — displays event name, date/time, and location
+- Widget updates automatically whenever the church calendar refreshes in the app
+- Uses a shared App Group so the main app and widget share calendar data securely
+
+---
+
 ## Code Cleanup & Bug Fixes
 **PRs #17–20**
 - Added `DriveFile.streamURL` and `nameWithoutExtension` computed properties — removed 3 duplicate Google Drive URL constructions across the app
