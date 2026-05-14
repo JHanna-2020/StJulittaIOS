@@ -165,6 +165,14 @@ struct DriveFile: Codable, Identifiable {
     var isFolder: Bool {
         mimeType == "application/vnd.google-apps.folder"
     }
+
+    var nameWithoutExtension: String {
+        (name as NSString).deletingPathExtension
+    }
+
+    var streamURL: URL? {
+        URL(string: "https://drive.google.com/uc?export=download&id=\(id)")
+    }
 }
 
 // MARK: - Service
@@ -240,9 +248,7 @@ class DriveService: ObservableObject {
 struct PDFViewer: View {
     let file: DriveFile
 
-    private var url: URL? {
-        URL(string: "https://drive.google.com/uc?export=download&id=\(file.id)")
-    }
+    private var url: URL? { file.streamURL }
 
     var body: some View {
         Group {

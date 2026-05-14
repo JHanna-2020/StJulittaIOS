@@ -13,21 +13,7 @@ struct SermonPlaylistView: View {
     @StateObject private var driveService = DriveService()
     @AppStorage("appFontSize") var appFontSize: Double = 16
     @State private var searchText = ""
-
-    var audioLookup: [String: DriveFile] {
-        Dictionary(
-            driveService.files
-                .filter { $0.mimeType.contains("audio") }
-                .map { file in
-                    let t = URL(fileURLWithPath: file.name)
-                        .deletingPathExtension().lastPathComponent
-                        .trimmingCharacters(in: .whitespaces)
-                        .lowercased()
-                    return (t, file)
-                },
-            uniquingKeysWith: { first, _ in first }
-        )
-    }
+    @State private var audioLookup: [String: DriveFile] = [:]
 
     init(title: String, playlistId: String) {
         self.title = title
@@ -94,6 +80,13 @@ struct SermonPlaylistView: View {
         .onAppear {
             api.fetchVideos()
             driveService.fetchFiles(folderID: Config.sermonsFolder)
+        }
+        .onChange(of: driveService.files) { _, files in
+            audioLookup = Dictionary(
+                files.filter { $0.mimeType.contains("audio") }
+                    .map { ($0.nameWithoutExtension.lowercased(), $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
         }
     }
 }

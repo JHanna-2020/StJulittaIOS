@@ -26,13 +26,8 @@ struct AudioPlayerView: View {
 
     private var currentFile: DriveFile { files[currentIndex] }
 
-    private var trackTitle: String {
-        (currentFile.name as NSString).deletingPathExtension
-    }
-
-    private var streamURL: URL? {
-        URL(string: "https://drive.google.com/uc?export=download&id=\(currentFile.id)")
-    }
+    private var trackTitle: String { currentFile.nameWithoutExtension }
+    private var streamURL: URL? { currentFile.streamURL }
 
     private var hasPrevious: Bool { currentIndex > 0 }
     private var hasNext: Bool { currentIndex < files.count - 1 }

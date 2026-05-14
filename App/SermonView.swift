@@ -8,6 +8,7 @@ struct SermonView: View {
 
     @State private var downloadState: DownloadState = .idle
     @State private var shareURL: URL?
+    @State private var downloadObservation: NSKeyValueObservation?
 
     enum DownloadState {
         case idle, downloading(Double), done, error(String)
@@ -16,6 +17,11 @@ struct SermonView: View {
     init(video: YouTubeVideo, audioFile: DriveFile? = nil) {
         self.video = video
         self.audioFile = audioFile
+    }
+
+    private var isDownloading: Bool {
+        if case .downloading = downloadState { return true }
+        return false
     }
 
     var body: some View {
@@ -34,7 +40,6 @@ struct SermonView: View {
                     .textSelection(.enabled)
 
                 if let file = audioFile {
-                    // Listen as Audio
                     NavigationLink {
                         AudioPlayerView(file: file, appFontSize: appFontSize)
                     } label: {
@@ -61,7 +66,6 @@ struct SermonView: View {
                     }
                     .buttonStyle(.plain)
 
-                    // Download
                     Button(action: { startDownload(file: file) }) {
                         HStack(spacing: 14) {
                             downloadIcon
@@ -86,10 +90,7 @@ struct SermonView: View {
                         .padding(.horizontal)
                     }
                     .buttonStyle(.plain)
-                    .disabled({
-                        if case .downloading = downloadState { return true }
-                        return false
-                    }())
+                    .disabled(isDownloading)
                     .sheet(item: $shareURL) { url in
                         ShareSheet(url: url)
                     }
@@ -103,7 +104,7 @@ struct SermonView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    // MARK: - Download helpers
+    // MARK: - Download
 
     private var downloadIcon: some View {
         Group {
@@ -136,24 +137,27 @@ struct SermonView: View {
         }
     }
 
+    private func destURL(for file: DriveFile) -> URL {
+        let fileName = file.name.hasSuffix(".mp3") ? file.name : file.name + ".mp3"
+        return FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+    }
+
     private func startDownload(file: DriveFile) {
         guard case .idle = downloadState else {
-            if case .done = downloadState { presentShare() }
+            if case .done = downloadState { shareURL = destURL(for: file) }
             return
         }
-        downloadState = .downloading(0)
-
-        let urlString = "https://drive.google.com/uc?export=download&id=\(file.id)"
-        guard let url = URL(string: urlString) else {
+        guard let url = file.streamURL else {
             downloadState = .error("Invalid URL")
             return
         }
 
-        let fileName = file.name.hasSuffix(".mp3") ? file.name : file.name + ".mp3"
-        let dest = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        downloadState = .downloading(0)
+        let dest = destURL(for: file)
 
         let task = URLSession.shared.downloadTask(with: url) { tempURL, _, error in
             DispatchQueue.main.async {
+                downloadObservation = nil
                 if let error {
                     downloadState = .error("Download failed: \(error.localizedDescription)")
                     return
@@ -173,30 +177,17 @@ struct SermonView: View {
             }
         }
 
-        // Track progress
-        let observation = task.progress.observe(\.fractionCompleted) { progress, _ in
+        downloadObservation = task.progress.observe(\.fractionCompleted) { progress, _ in
             DispatchQueue.main.async {
                 downloadState = .downloading(progress.fractionCompleted)
             }
         }
-        // Retain observation for the life of the task
-        objc_setAssociatedObject(task, "obs", observation, .OBJC_ASSOCIATION_RETAIN)
 
         task.resume()
     }
-
-    private func presentShare() {
-        let fileName = audioFile?.name ?? "sermon.mp3"
-        let dest = FileManager.default.temporaryDirectory.appendingPathComponent(
-            fileName.hasSuffix(".mp3") ? fileName : fileName + ".mp3"
-        )
-        if FileManager.default.fileExists(atPath: dest.path) {
-            shareURL = dest
-        }
-    }
 }
 
-// MARK: - Share sheet wrapper
+// MARK: - Share sheet
 
 extension URL: @retroactive Identifiable {
     public var id: String { absoluteString }
