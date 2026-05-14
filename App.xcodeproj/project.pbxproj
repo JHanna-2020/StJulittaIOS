@@ -14,6 +14,9 @@
 		529724F72F781C7200A35EC9 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 529724F62F781C7200A35EC9 /* FirebaseFirestore */; };
 		529724F92F781C7200A35EC9 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = 529724F82F781C7200A35EC9 /* FirebaseFunctions */; };
 		529724FB2F781C7200A35EC9 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 529724FA2F781C7200A35EC9 /* FirebaseMessaging */; };
+		52C2D0462FB66F3600ACF745 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52C2D0452FB66F3600ACF745 /* WidgetKit.framework */; };
+		52C2D0482FB66F3600ACF745 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52C2D0472FB66F3600ACF745 /* SwiftUI.framework */; };
+		52C2D0572FB66F3900ACF745 /* StJulittaWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 52C2D0442FB66F3600ACF745 /* StJulittaWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -31,12 +34,37 @@
 			remoteGlobalIDString = 526B07552F5B9C3B002AA5EE;
 			remoteInfo = App;
 		};
+		52C2D0552FB66F3900ACF745 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 526B074E2F5B9C3B002AA5EE /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 52C2D0432FB66F3600ACF745;
+			remoteInfo = StJulittaWidgetExtension;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		52C2D0582FB66F3900ACF745 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				52C2D0572FB66F3900ACF745 /* StJulittaWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		526B07562F5B9C3B002AA5EE /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		526B07632F5B9C3D002AA5EE /* AppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		526B076D2F5B9C3D002AA5EE /* AppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		52C2D0442FB66F3600ACF745 /* StJulittaWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StJulittaWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		52C2D0452FB66F3600ACF745 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		52C2D0472FB66F3600ACF745 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		52C2D05E2FB6700600ACF745 /* StJulittaWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = StJulittaWidgetExtension.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -46,6 +74,13 @@
 				Info.plist,
 			);
 			target = 526B07552F5B9C3B002AA5EE /* App */;
+		};
+		52C2D05C2FB66F3900ACF745 /* Exceptions for "StJulittaWidget" folder in "StJulittaWidgetExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 52C2D0432FB66F3600ACF745 /* StJulittaWidgetExtension */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -66,6 +101,14 @@
 		526B07702F5B9C3D002AA5EE /* AppUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = AppUITests;
+			sourceTree = "<group>";
+		};
+		52C2D0492FB66F3600ACF745 /* StJulittaWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				52C2D05C2FB66F3900ACF745 /* Exceptions for "StJulittaWidget" folder in "StJulittaWidgetExtension" target */,
+			);
+			path = StJulittaWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -99,15 +142,26 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		52C2D0412FB66F3600ACF745 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				52C2D0482FB66F3600ACF745 /* SwiftUI.framework in Frameworks */,
+				52C2D0462FB66F3600ACF745 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		526B074D2F5B9C3B002AA5EE = {
 			isa = PBXGroup;
 			children = (
+				52C2D05E2FB6700600ACF745 /* StJulittaWidgetExtension.entitlements */,
 				526B07582F5B9C3B002AA5EE /* App */,
 				526B07662F5B9C3D002AA5EE /* AppTests */,
 				526B07702F5B9C3D002AA5EE /* AppUITests */,
+				52C2D0492FB66F3600ACF745 /* StJulittaWidget */,
 				527B46522F74EE6E00E3D4EE /* Frameworks */,
 				526B07572F5B9C3B002AA5EE /* Products */,
 			);
@@ -119,6 +173,7 @@
 				526B07562F5B9C3B002AA5EE /* App.app */,
 				526B07632F5B9C3D002AA5EE /* AppTests.xctest */,
 				526B076D2F5B9C3D002AA5EE /* AppUITests.xctest */,
+				52C2D0442FB66F3600ACF745 /* StJulittaWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -126,6 +181,8 @@
 		527B46522F74EE6E00E3D4EE /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				52C2D0452FB66F3600ACF745 /* WidgetKit.framework */,
+				52C2D0472FB66F3600ACF745 /* SwiftUI.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -140,10 +197,12 @@
 				526B07522F5B9C3B002AA5EE /* Sources */,
 				526B07532F5B9C3B002AA5EE /* Frameworks */,
 				526B07542F5B9C3B002AA5EE /* Resources */,
+				52C2D0582FB66F3900ACF745 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				52C2D0562FB66F3900ACF745 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				526B07582F5B9C3B002AA5EE /* App */,
@@ -208,6 +267,28 @@
 			productReference = 526B076D2F5B9C3D002AA5EE /* AppUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		52C2D0432FB66F3600ACF745 /* StJulittaWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 52C2D05B2FB66F3900ACF745 /* Build configuration list for PBXNativeTarget "StJulittaWidgetExtension" */;
+			buildPhases = (
+				52C2D0402FB66F3600ACF745 /* Sources */,
+				52C2D0412FB66F3600ACF745 /* Frameworks */,
+				52C2D0422FB66F3600ACF745 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				52C2D0492FB66F3600ACF745 /* StJulittaWidget */,
+			);
+			name = StJulittaWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = StJulittaWidgetExtension;
+			productReference = 52C2D0442FB66F3600ACF745 /* StJulittaWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -228,6 +309,9 @@
 					526B076C2F5B9C3D002AA5EE = {
 						CreatedOnToolsVersion = 26.2;
 						TestTargetID = 526B07552F5B9C3B002AA5EE;
+					};
+					52C2D0432FB66F3600ACF745 = {
+						CreatedOnToolsVersion = 26.2;
 					};
 				};
 			};
@@ -252,6 +336,7 @@
 				526B07552F5B9C3B002AA5EE /* App */,
 				526B07622F5B9C3D002AA5EE /* AppTests */,
 				526B076C2F5B9C3D002AA5EE /* AppUITests */,
+				52C2D0432FB66F3600ACF745 /* StJulittaWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -272,6 +357,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		526B076B2F5B9C3D002AA5EE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		52C2D0422FB66F3600ACF745 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -302,6 +394,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		52C2D0402FB66F3600ACF745 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -314,6 +413,11 @@
 			isa = PBXTargetDependency;
 			target = 526B07552F5B9C3B002AA5EE /* App */;
 			targetProxy = 526B076E2F5B9C3D002AA5EE /* PBXContainerItemProxy */;
+		};
+		52C2D0562FB66F3900ACF745 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 52C2D0432FB66F3600ACF745 /* StJulittaWidgetExtension */;
+			targetProxy = 52C2D0552FB66F3900ACF745 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -593,6 +697,74 @@
 			};
 			name = Release;
 		};
+		52C2D0592FB66F3900ACF745 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = StJulittaWidgetExtension.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = 3YM86R5JH3;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = StJulittaWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = StJulittaWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.StJulittaPearland.app.StJulittaWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		52C2D05A2FB66F3900ACF745 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = WidgetBackground;
+				CODE_SIGN_ENTITLEMENTS = StJulittaWidgetExtension.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = 3YM86R5JH3;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = StJulittaWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = StJulittaWidget;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.StJulittaPearland.app.StJulittaWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -628,6 +800,15 @@
 			buildConfigurations = (
 				526B077E2F5B9C3D002AA5EE /* Debug */,
 				526B077F2F5B9C3D002AA5EE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		52C2D05B2FB66F3900ACF745 /* Build configuration list for PBXNativeTarget "StJulittaWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				52C2D0592FB66F3900ACF745 /* Debug */,
+				52C2D05A2FB66F3900ACF745 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

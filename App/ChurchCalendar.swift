@@ -1,5 +1,13 @@
 import SwiftUI
 import Combine
+import WidgetKit
+
+// Mirrors WidgetEvent in the widget extension — must stay in sync
+private struct WidgetEvent: Codable {
+    let summary: String
+    let dateString: String
+    let location: String?
+}
 
 // MARK: - Main View
 
@@ -417,6 +425,7 @@ class CalendarService: ObservableObject {
                     if let encoded = try? JSONEncoder().encode(result.items) {
                         UserDefaults.standard.set(encoded, forKey: self.cacheKey)
                     }
+                    self.saveNextEventToWidget(from: result.items)
                 } catch {
                     self.isOffline = true
                     #if DEBUG
@@ -425,6 +434,40 @@ class CalendarService: ObservableObject {
                 }
             }
         }.resume()
+    }
+
+    private func saveNextEventToWidget(from events: [CalendarEvent]) {
+        let now = Date()
+        let isoFormatter = ISO8601DateFormatter()
+        let next = events
+            .compactMap { event -> (CalendarEvent, Date)? in
+                guard let dateTime = event.start.dateTime,
+                      let date = isoFormatter.date(from: dateTime) else { return nil }
+                return (event, date)
+            }
+            .filter { $0.1 > now }
+            .min(by: { $0.1 < $1.1 })
+            .map { $0.0 }
+
+        guard let event = next else { return }
+
+        let display = DateFormatter()
+        display.dateStyle = .medium
+        display.timeStyle = .short
+        var dateString = ""
+        if let dt = event.start.dateTime, let d = isoFormatter.date(from: dt) {
+            dateString = display.string(from: d)
+        }
+
+        let widgetEvent = WidgetEvent(
+            summary: event.summary ?? "Church Event",
+            dateString: dateString,
+            location: event.location
+        )
+        if let encoded = try? JSONEncoder().encode(widgetEvent) {
+            UserDefaults(suiteName: "group.com.StJulittaPearland.app")?.set(encoded, forKey: "widget_next_event")
+        }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }
 
