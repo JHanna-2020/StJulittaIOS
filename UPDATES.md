@@ -1,5 +1,16 @@
 # St. Julitta iOS App — Update History
 
+## Diocese Q&A, Confessions Refactor & UI Polish
+**PR #24 · `feature/diocese-qa-ui-improvements`**
+- Added a **Diocese Q&A** page — browse theological questions by category or search across answers from Coptic Orthodox clergy
+- Refactored Confessions: extracted shared helpers, added a proper `ConfessionSlot` initializer, and added a `RecurringSchedule` model
+- All home screen grid tiles now have colored rounded icon backgrounds for visual distinction
+- Loading screen label updated from "COC" to "Coptic Orthodox Church"
+- Media and Personal tabs cleaned up to use standard navigation titles instead of inline headers
+- Onboarding updated with improved descriptions and new pages for Confessions and Diocese Q&A
+
+---
+
 ## Home Screen Widget
 **PR #22 · `feature/home-screen-widget`**
 - Added a WidgetKit extension showing the next upcoming church event on the iOS home screen
