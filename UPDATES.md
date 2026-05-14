@@ -1,5 +1,15 @@
 # St. Julitta iOS App — Update History
 
+## Code Cleanup & Bug Fixes
+**PRs #17–20**
+- Added `DriveFile.streamURL` and `nameWithoutExtension` computed properties — removed 3 duplicate Google Drive URL constructions across the app
+- Cached sermon audio lookup as `@State` instead of recomputing on every list render
+- Added image caching to announcement attachments so images are not re-downloaded on reappear
+- Fixed `onChange` iOS 16 compatibility (two-parameter form requires iOS 17+)
+- Fixed `DriveFile` missing `Equatable` conformance required by `onChange`
+
+---
+
 ## Sermon MP3 Audio & Download
 **PR #15 · `ui-changes`**
 - Sermon detail screen now shows a **Listen as Audio** card when a matching MP3 exists in Google Drive (matched by sermon title)
