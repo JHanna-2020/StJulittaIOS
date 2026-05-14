@@ -10,8 +10,24 @@ struct SermonPlaylistView: View {
 
     let title: String
     @StateObject private var api: YouTubeAPIService
+    @StateObject private var driveService = DriveService()
     @AppStorage("appFontSize") var appFontSize: Double = 16
     @State private var searchText = ""
+
+    var audioLookup: [String: DriveFile] {
+        Dictionary(
+            driveService.files
+                .filter { $0.mimeType.contains("audio") }
+                .map { file in
+                    let t = URL(fileURLWithPath: file.name)
+                        .deletingPathExtension().lastPathComponent
+                        .trimmingCharacters(in: .whitespaces)
+                        .lowercased()
+                    return (t, file)
+                },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
 
     init(title: String, playlistId: String) {
         self.title = title
@@ -40,7 +56,10 @@ struct SermonPlaylistView: View {
             } else {
                 List(filteredVideos) { video in
                     NavigationLink {
-                        SermonView(video: video)
+                        SermonView(
+                            video: video,
+                            audioFile: audioLookup[video.title.trimmingCharacters(in: .whitespaces).lowercased()]
+                        )
                     } label: {
                         HStack(spacing: 12) {
                             AsyncImage(url: URL(string: video.thumbnail)) { image in
@@ -74,6 +93,7 @@ struct SermonPlaylistView: View {
         }
         .onAppear {
             api.fetchVideos()
+            driveService.fetchFiles(folderID: Config.sermonsFolder)
         }
     }
 }

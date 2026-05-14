@@ -1,0 +1,97 @@
+# St. Julitta iOS App — Update History
+
+## Announcements Improvements
+**PR #14 · `ui-changes`**
+- Images attached to announcements are now stored as compressed base64 directly in Firestore — no Firebase Storage plan required
+- Removed PDF attachment option from the Send Announcement screen
+- Tapping an announcement image now opens a full-screen viewer with pinch-to-zoom and drag-to-dismiss
+
+---
+
+## Confessions Feature
+**PR #13 · `feature/confessions`**
+- Users can now cancel their own confession booking from within the app
+
+**PR #12 · `feature/confessions`**
+- Added a full Confessions scheduling feature — browse available slots and book a time with the priest
+- Added confession icon/image asset
+- Admin can manage confession slots and recurring schedules from the notification admin panel
+
+---
+
+## Personal Notes
+**PR #11 · `feature/personal-notes`**
+- Added a Personal Notes page where users can write and save private notes within the app
+- Updated onboarding flow to introduce the new Notes feature
+
+---
+
+## Onboarding Screen
+**PR #10 · `feature/onboarding`**
+- Added an onboarding screen that displays automatically on first launch after an app update
+- Updated ContentView to trigger onboarding at the right time
+
+---
+
+## Announcement Attachments
+**PR #9 · `feature/announcement-attachments`**
+- Admins can attach images or PDFs when sending announcements
+- Attachments appear inline in the Announcements list view
+
+---
+
+## Offline Banner Fix
+**PR #8 · `fix/duplicate-offline-banner`**
+- Fixed a bug where the offline/no-connection banner appeared twice on screen
+
+**PR #7 · `feature/offline-banner-fix`**
+- Resolved duplicate declarations and merge conflicts from the offline banner feature
+- Restored missing Combine imports and applied code cleanup
+
+---
+
+## Diocese Website Link
+**PR #6 · `feature/add-dioceses-website`**
+- Moved `NetworkMonitor` and `OfflineBanner` into `ContentView` to fix scope errors
+
+**PR #4 · `feature/add-dioceses-website`**
+- Added a link to the Coptic Diocese website on the Socials and About pages
+
+---
+
+## Offline / Network Banner
+**PR #5 · `feature/offline-banner-fix`**
+- Fixed offline banner not appearing correctly on iPad
+
+- Added a network monitor that displays an offline banner on the home screen when there is no internet connection
+
+---
+
+## Audio & Calendar Enhancements
+**PR #3 · `feature/ui-updates`**
+- Added previous/next track navigation in the audio player
+- Added a sleep timer to the audio player
+- Resources list is now dynamic (loaded from Firestore)
+- Added an upcoming event banner on the home screen pulled from Google Calendar
+
+---
+
+## Socials Page
+**PR #2 · `feature/socials-page`**
+- Added a Socials page with links to the church's social media accounts
+
+---
+
+## Hymns Search
+**PR #1 · `feature/search-hymns`**
+- Added a search bar to the Hymns page to filter hymns by name
+
+---
+
+## Initial Features (Pre-PR)
+- Initial app launch with core navigation grid
+- Church calendar with Coptic date support
+- Sermon/hymn playback via Google Drive and YouTube
+- New member registration form
+- Prayer and Bible reminder notifications
+- App font size, theme, and appearance settings
