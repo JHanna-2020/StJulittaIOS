@@ -77,7 +77,6 @@ struct UpcomingEventWidgetView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(.systemBackground))
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "calendar.badge.clock")
@@ -89,14 +88,12 @@ struct UpcomingEventWidgetView: View {
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(.systemBackground))
         }
     }
 }
 
 // MARK: - Widget
 
-@main
 struct StJulittaWidget: Widget {
     let kind = "StJulittaUpcomingEvent"
 
@@ -109,4 +106,11 @@ struct StJulittaWidget: Widget {
         .description("Shows the next upcoming event at St. Julitta Church.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
+}
+
+#Preview(as: .systemSmall) {
+    StJulittaWidget()
+} timeline: {
+    UpcomingEventEntry(date: .now, event: WidgetEvent(summary: "Divine Liturgy", dateString: "Sunday, May 18 · 8:00 AM", location: "St. Julitta Church"))
+    UpcomingEventEntry(date: .now, event: nil)
 }
