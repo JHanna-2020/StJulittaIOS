@@ -157,7 +157,7 @@ struct DriveResponse: Decodable {
     let files: [DriveFile]
 }
 
-struct DriveFile: Codable, Identifiable {
+struct DriveFile: Codable, Identifiable, Equatable {
     let id: String
     let name: String
     let mimeType: String
