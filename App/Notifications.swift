@@ -741,6 +741,7 @@ struct AdminResourceView: View {
 
     @State private var title = ""
     @State private var urlString = ""
+    @State private var androidUrlString = ""
     @State private var errorMessage = ""
 
     var body: some View {
@@ -757,7 +758,16 @@ struct AdminResourceView: View {
                             .background(Color(.systemGroupedBackground))
                             .cornerRadius(10)
 
-                        TextField("URL (https://...)", text: $urlString)
+                        TextField("iOS URL (App Store)", text: $urlString)
+                            .font(.system(size: fontSize))
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                            .autocorrectionDisabled()
+                            .padding(12)
+                            .background(Color(.systemGroupedBackground))
+                            .cornerRadius(10)
+
+                        TextField("Android URL (Play Store)", text: $androidUrlString)
                             .font(.system(size: fontSize))
                             .keyboardType(.URL)
                             .autocapitalization(.none)
@@ -778,11 +788,11 @@ struct AdminResourceView: View {
                             .font(.system(size: fontSize, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
-                            .background(title.isEmpty || urlString.isEmpty ? Color.gray : Color.accentColor)
+                            .background(title.isEmpty || (urlString.isEmpty && androidUrlString.isEmpty) ? Color.gray : Color.accentColor)
                             .foregroundColor(.white)
                             .cornerRadius(12)
                     }
-                    .disabled(title.isEmpty || urlString.isEmpty)
+                    .disabled(title.isEmpty || (urlString.isEmpty && androidUrlString.isEmpty))
                 }
                 .padding(18)
                 .background(Color(.secondarySystemGroupedBackground))
@@ -800,10 +810,16 @@ struct AdminResourceView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(resource.title)
                                         .font(.system(size: fontSize - 1, weight: .medium))
-                                    Text(resource.url)
+                                    Text("iOS: \(resource.url)")
                                         .font(.system(size: fontSize - 3))
                                         .foregroundColor(.secondary)
                                         .lineLimit(1)
+                                    if let android = resource.androidUrl {
+                                        Text("Android: \(android)")
+                                            .font(.system(size: fontSize - 3))
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
                                 }
                                 Spacer()
                                 Button(role: .destructive) {
@@ -832,12 +848,18 @@ struct AdminResourceView: View {
         errorMessage = ""
         let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
         let trimmedURL = urlString.trimmingCharacters(in: .whitespaces)
-        guard trimmedURL.hasPrefix("http") else {
-            errorMessage = "URL must start with https://"
+        let trimmedAndroid = androidUrlString.trimmingCharacters(in: .whitespaces)
+        if !trimmedURL.isEmpty && !trimmedURL.hasPrefix("http") {
+            errorMessage = "iOS URL must start with https://"
             return
         }
-        store.add(title: trimmedTitle, url: trimmedURL)
+        if !trimmedAndroid.isEmpty && !trimmedAndroid.hasPrefix("http") {
+            errorMessage = "Android URL must start with https://"
+            return
+        }
+        store.add(title: trimmedTitle, url: trimmedURL, androidUrl: trimmedAndroid)
         title = ""
         urlString = ""
+        androidUrlString = ""
     }
 }

@@ -1,0 +1,32 @@
+{
+  "configurations" : [
+    {
+      "id" : "A375DDB3-BAFF-4BE6-8BCD-3469C6F7C03B",
+      "name" : "Configuration 1",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:App.xcodeproj",
+        "identifier" : "526B07622F5B9C3D002AA5EE",
+        "name" : "AppTests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:App.xcodeproj",
+        "identifier" : "526B076C2F5B9C3D002AA5EE",
+        "name" : "AppUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

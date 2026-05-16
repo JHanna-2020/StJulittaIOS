@@ -1,6 +1,38 @@
 import SwiftUI
 import FirebaseFirestore
 import Combine
+import UserNotifications
+
+// MARK: - Confession Reminder
+
+private enum ConfessionReminder {
+    static let identifier = "confessionReminder"
+
+    static func schedule(for date: Date) {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+
+            guard let fireTime = Calendar.current.date(byAdding: .hour, value: -1, to: date),
+                  fireTime > Date() else { return }
+
+            let content = UNMutableNotificationContent()
+            content.title = "Confession Reminder"
+            content.body  = "Your confession appointment is in 1 hour."
+            content.sound = .default
+
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fireTime)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+            center.add(request)
+        }
+    }
+
+    static func cancel() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+    }
+}
 
 // MARK: - Shared Helpers
 
@@ -102,11 +134,9 @@ class ConfessionStore: ObservableObject {
         listener?.remove()
     }
 
-    func book(slot: ConfessionSlot, name: String, phone: String, completion: @escaping (Error?) -> Void) {
+    func book(slot: ConfessionSlot, completion: @escaping (Error?) -> Void) {
         Firestore.firestore().collection("confession_slots").document(slot.id).updateData([
-            "isBooked": true,
-            "bookedName": name,
-            "bookedPhone": phone
+            "isBooked": true
         ], completion: completion)
     }
 
@@ -194,12 +224,15 @@ struct ConfessionsView: View {
     }
 
     private func cancelBooking(slot: ConfessionSlot) {
-        let name = slot.bookedName
-        let phone = slot.bookedPhone
+        let name = UserDefaults.standard.string(forKey: "myBookedName") ?? ""
+        let phone = UserDefaults.standard.string(forKey: "myBookedPhone") ?? ""
         let dateTime = slot.dateTime
         store.cancel(slot: slot) { error in
             guard error == nil else { return }
             myBookedSlotID = ""
+            UserDefaults.standard.removeObject(forKey: "myBookedName")
+            UserDefaults.standard.removeObject(forKey: "myBookedPhone")
+            ConfessionReminder.cancel()
             sendWorkerPost([
                 "service": "confessionCancellation",
                 "name": name,
@@ -405,12 +438,15 @@ private struct BookingSheet: View {
         isBooking = true
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         let trimmedPhone = phone.trimmingCharacters(in: .whitespaces)
-        store.book(slot: slot, name: trimmedName, phone: trimmedPhone) { error in
+        store.book(slot: slot) { error in
             isBooking = false
             if let error {
                 errorMessage = error.localizedDescription
             } else {
+                UserDefaults.standard.set(trimmedName, forKey: "myBookedName")
+                UserDefaults.standard.set(trimmedPhone, forKey: "myBookedPhone")
                 onBooked(slot.id)
+                ConfessionReminder.schedule(for: slot.dateTime)
                 sendWorkerPost([
                     "service": "confessionEmail",
                     "name": trimmedName,
@@ -635,7 +671,7 @@ private struct AdminSlotRow: View {
                 Text(Self.slotFormatter.string(from: slot.dateTime))
                     .font(.system(size: fontSize - 1, weight: .medium))
                 if slot.isBooked {
-                    Text("\(slot.bookedName) · \(slot.bookedPhone)")
+                    Text(slot.bookedName.isEmpty ? "Booked" : "\(slot.bookedName) · \(slot.bookedPhone)")
                         .font(.system(size: fontSize - 3))
                         .foregroundColor(.secondary)
                 }
