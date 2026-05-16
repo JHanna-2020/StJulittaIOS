@@ -1,5 +1,19 @@
 # St. Julitta iOS App — Update History
 
+## Diocese Q&A Fixes, Caching & Confession Reminders
+**PR #28 · `add-readme`**
+- Fixed Diocese Q&A scraper: questions with inline HTML tags (e.g. italic text) in their titles were silently dropped — now all questions appear correctly
+- Fixed question detail page: answer text was empty or incomplete when a `<br />` appeared inside the question or when answers spanned multiple paragraphs
+- Fixed search: wrong URL parameter caused zero results to be returned
+- Added Cloudflare edge caching (24 hours) for categories and question lists — the category grid now loads instantly instead of making 26 network requests on every visit
+- Added on-device caching for categories so the grid appears immediately on repeat app launches with a silent background refresh
+- Added local notification reminder 1 hour before a booked confession appointment; notification is cancelled automatically if the booking is cancelled
+- Resources admin panel now supports separate iOS (App Store) and Android (Play Store) URLs per resource
+- Removed "MP3 · Google Drive" subtitle from the sermon audio button
+- Added XCTest integration tests for the Diocese Q&A feature covering categories, question lists, inline HTML stripping, answer paragraphs, and search
+
+---
+
 ## Diocese Q&A, Confessions Refactor & UI Polish
 **PR #24 · `feature/diocese-qa-ui-improvements`**
 - Added a **Diocese Q&A** page — browse theological questions by category or search across answers from HE Metropolitan Youssef of the southern diocese
