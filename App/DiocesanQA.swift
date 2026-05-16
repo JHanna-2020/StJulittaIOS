@@ -3,7 +3,7 @@ import Combine
 
 // MARK: - Models
 
-struct QACategory: Identifiable, Decodable {
+struct QACategory: Identifiable, Codable {
     let id: String
     let name: String
     let count: Int
@@ -31,14 +31,33 @@ final class QAService: ObservableObject {
     @Published var isLoadingCategories = false
     @Published var isSearching = false
 
+    private let cacheKey = "qaCategories_v1"
+    private let cacheDateKey = "qaCategories_v1_date"
+
     func fetchCategories() async {
-        guard categories.isEmpty else { return }
-        isLoadingCategories = true
+        // Show cached categories immediately — no spinner on repeat visits
+        if categories.isEmpty, let cached = loadCachedCategories() {
+            categories = cached
+        }
+
+        // Only hit the network if cache is older than 12 hours or empty
+        let lastFetch = UserDefaults.standard.object(forKey: cacheDateKey) as? Date ?? .distantPast
+        guard categories.isEmpty || Date().timeIntervalSince(lastFetch) > 12 * 3600 else { return }
+
+        isLoadingCategories = categories.isEmpty // only show spinner on first-ever load
         defer { isLoadingCategories = false }
         do {
             let data = try await post(["service": "dioceseQACategories"])
-            categories = try JSONDecoder().decode([QACategory].self, from: data)
+            let fresh = try JSONDecoder().decode([QACategory].self, from: data)
+            categories = fresh
+            UserDefaults.standard.set(try? JSONEncoder().encode(fresh), forKey: cacheKey)
+            UserDefaults.standard.set(Date(), forKey: cacheDateKey)
         } catch {}
+    }
+
+    private func loadCachedCategories() -> [QACategory]? {
+        guard let data = UserDefaults.standard.data(forKey: cacheKey) else { return nil }
+        return try? JSONDecoder().decode([QACategory].self, from: data)
     }
 
     func loadQuestions(catid: String) async -> [QAListItem] {
