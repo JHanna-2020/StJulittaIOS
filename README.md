@@ -123,6 +123,8 @@ The admin panel is accessible from the Settings screen. Admin accounts are manag
 - Manage confession slots (one-time and recurring schedules)
 - Manage the dynamic resources list (iOS and Android URLs)
 - Manage sermon playlists
+## Worker 
+The worker stored on this repo is a copy of the one stored on cloudflare. IT DOES NOT REPLACE IT. It is just a backup in case needed 
 
 ## Privacy Policy
 
