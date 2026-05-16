@@ -36,7 +36,7 @@ struct SermonView: View {
                 Text(video.title)
                     .font(.system(size: appFontSize + 4, weight: .semibold))
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal)
+                        .padding(.horizontal)
                     .textSelection(.enabled)
 
                 if let file = audioFile {
@@ -51,9 +51,6 @@ struct SermonView: View {
                                 Text("Listen as Audio")
                                     .font(.system(size: appFontSize, weight: .semibold))
                                     .foregroundColor(.primary)
-                                Text("MP3 · Google Drive")
-                                    .font(.system(size: appFontSize - 3))
-                                    .foregroundColor(.secondary)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
