@@ -478,6 +478,9 @@ private struct PersonalTabView: View {
                             NavigationLink { PersonalNotesView() } label: {
                                 GridItemView(image: "notes_icon", title: "Notes", fontSize: appFontSize, isSystemImage: false, iconColor: .yellow)
                             }
+                            NavigationLink { ConfessionGuideView() } label: {
+                                GridItemView(image: "list.bullet.clipboard", title: "Confession Guide", fontSize: appFontSize, isSystemImage: true, iconColor: .mint)
+                            }
                         }
                         .padding(.bottom, 32)
                     }
