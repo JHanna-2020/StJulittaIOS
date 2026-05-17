@@ -1,5 +1,14 @@
 # St. Julitta iOS App — Update History
 
+## Confession Guide & Kids Confession Guide
+**`fix/confessions`**
+- Added a **Confession Guide** page to the Personal tab — a read-only spiritual self-examination guide with four sections: Prayer, Fasting, Giving Alms, and Communion & Confession
+- Added a **Kids Confession Guide** page to the Personal tab — a child-friendly version of the guide
+- Each section contains numbered questions with indented sub-questions and optional nested follow-ups
+- Both guides accessible via new tiles in the Personal tab grid
+
+---
+
 ## Diocese Q&A Fixes, Caching & Confession Reminders
 **PR #28 · `add-readme`**
 - Fixed Diocese Q&A scraper: questions with inline HTML tags (e.g. italic text) in their titles were silently dropped — now all questions appear correctly
