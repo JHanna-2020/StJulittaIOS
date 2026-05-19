@@ -312,8 +312,8 @@ private struct ChurchTabView: View {
                             NavigationLink { Donation() } label: {
                                 GridItemView(image: "donation", title: "Donation", fontSize: appFontSize, iconColor: .yellow)
                             }
-                            NavigationLink { ConfessionsView() } label: {
-                                GridItemView(image: "confession", title: "Confessions", fontSize: appFontSize, iconColor: .indigo)
+                            NavigationLink { ConfessionHubView() } label: {
+                                GridItemView(image: "confession", title: "Confession", fontSize: appFontSize, iconColor: .indigo)
                             }
                             NavigationLink { SundaySchool() } label: {
                                 GridItemView(image: "sds", title: "Sunday School", fontSize: appFontSize, iconColor: .cyan)
@@ -499,12 +499,6 @@ private struct PersonalTabView: View {
                             }
                             NavigationLink { PersonalNotesView() } label: {
                                 GridItemView(image: "notes_icon", title: "Notes", fontSize: appFontSize, isSystemImage: false, iconColor: .yellow)
-                            }
-                            NavigationLink { ConfessionGuideView() } label: {
-                                GridItemView(image: "list.bullet.clipboard", title: "Confession Guide", fontSize: appFontSize, isSystemImage: true, iconColor: .mint)
-                            }
-                            NavigationLink { KidsConfessionGuideView() } label: {
-                                GridItemView(image: "star.fill", title: "Kids Confession Guide", fontSize: appFontSize, isSystemImage: true, iconColor: Color(red: 0.95, green: 0.65, blue: 0.10))
                             }
                         }
                         .padding(.bottom, 32)
