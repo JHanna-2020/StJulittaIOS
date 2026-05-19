@@ -54,7 +54,7 @@ struct SundaySchool: View {
 }
 func openSundaySchool() {
     if let url = URL(string:
-        "http://aar-sds.atwebpages.com") {
+        "https://stjulittacopticyouth.church/") {
         UIApplication.shared.open(url)
     }
 }

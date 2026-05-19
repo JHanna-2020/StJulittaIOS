@@ -165,7 +165,7 @@ private struct TabHeader: View {
                 .scaledToFill()
                 .frame(
                     width: compact ? 72 : 147,
-                    height: compact ? 110 : 220
+                    height: compact ? 72 : 147
                 )
                 .clipShape(compact ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 20)))
                 .overlay(
@@ -293,6 +293,9 @@ private struct ChurchTabView: View {
                             }
                             NavigationLink { ConfessionsView() } label: {
                                 GridItemView(image: "confession", title: "Confessions", fontSize: appFontSize, iconColor: .indigo)
+                            }
+                            NavigationLink { SundaySchool() } label: {
+                                GridItemView(image: "sds", title: "Sunday School", fontSize: appFontSize, iconColor: .cyan)
                             }
                             
                         }

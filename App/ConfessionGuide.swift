@@ -164,7 +164,7 @@ private let guideSections: [GuideSection] = [
 
     // MARK: Metanias
     GuideSection(title: "Metanias", systemIcon: "arrow.down.circle.fill", color: .orange, questions: [
-        GuideQuestion(1, "Do you do matanias that is, bowing before God while asking for forgivness?", [
+        GuideQuestion(1, "Do you do matanias that is, bowing before God while asking for forgiveness?", [
             GuideSubItem("How many do you do?"),
             GuideSubItem("Are they accompanied by short prayers?")
         ])
@@ -204,7 +204,7 @@ private let guideSections: [GuideSection] = [
             GuideSubItem("Old"),
             GuideSubItem("Young"),
             GuideSubItem("Family members"),
-            GuideSubItem("Collogues"),
+            GuideSubItem("Colleagues"),
             GuideSubItem("Others"),
             GuideSubItem("If not, why?")
         ]),
@@ -229,7 +229,7 @@ private let guideSections: [GuideSection] = [
             GuideSubItem("Is everything alright now?")
         ]),
         GuideQuestion(6, "Is there anyone who offends or makes you angry?", [
-            GuideSubItem("What is your relation towards him or her outwardly and in weirdly?")
+            GuideSubItem("What is your relation towards him or her outwardly and inwardly?")
         ]),
         GuideQuestion(7, "To what extent do you have virtues such as perseverance, long suffering, forgiving, and loving your enemies?"),
         GuideQuestion(8, "Do you sometimes hurt others even by joking through ignorance or by being forgetful?", [
@@ -313,17 +313,17 @@ private let guideSections: [GuideSection] = [
             GuideSubItem("For how long?")
         ]),
         GuideQuestion(3, "Does a negative thought come to you from outside?", [
-            GuideSubItem("Do you try to cast it away or do you welcome the thought, enjoy it call mom and try to build on it other thoughts?")
+            GuideSubItem("Do you try to cast it away or do you welcome the thought, enjoy it, and try to build on it other thoughts?")
         ]),
         GuideQuestion(4, "Does the thought change into lust and tempt you to actually sin?", [
-            GuideSubItem("Every time you send by thought, do you also sin by deed?")
+            GuideSubItem("Every time you sin by thought, do you also sin by deed?")
         ]),
         GuideQuestion(5, "Is your mind occupied with cares of this world, its many problems and worries?")
     ]),
 
     // MARK: Sins by Senses
     GuideSection(title: "Sins by Senses", systemIcon: "eye.fill", color: Color(red: 0.75, green: 0.25, blue: 0.00), questions: [
-        GuideQuestion(1, "What are the signs that you fall into by your senses; By sight, hearing or touch?", [
+        GuideQuestion(1, "What are the sins that you fall into by your senses; By sight, hearing or touch?", [
             GuideSubItem("Do you fall into adultery by your senses?"),
             GuideSubItem("Do you desire what others have?"),
             GuideSubItem("Do you spy on others?"),
