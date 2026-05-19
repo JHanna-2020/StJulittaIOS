@@ -6,14 +6,25 @@ import Combine
 struct AppViewController: View {
     @State private var showLoading = true
     @State private var showOnboarding = false
-    @AppStorage("theme") private var theme: String = "system"
+    @State private var showUpdateAlert = false
+    @State private var appStoreURL: URL? = nil
 
     private func prepareApp() async {
-        await withTaskGroup(of: Void.self) { group in
+        let bundleID = "com.StJulittaPearland.app"
+        let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+
+        async let imagePreload: Void = withTaskGroup(of: Void.self) { group in
             let imageNames = ["nc", "cal", "sermons", "hymns", "com", "coc", "apps", "settings", "donation", "announcements"]
             for name in imageNames {
                 group.addTask { _ = UIImage(named: name) }
             }
+        }
+        async let updateResult = AppUpdateChecker.checkForUpdate(bundleID: bundleID)
+
+        let (_, result) = await (imagePreload, updateResult)
+
+        if let result, AppUpdateChecker.isUpdateAvailable(current: currentVersion, latest: result.storeVersion) {
+            appStoreURL = result.storeURL
         }
     }
 
@@ -35,6 +46,9 @@ struct AppViewController: View {
                             await prepareApp()
                             showLoading = false
                             checkOnboarding()
+                            if appStoreURL != nil && !showOnboarding {
+                                showUpdateAlert = true
+                            }
                         }
                     }
             } else {
@@ -45,7 +59,14 @@ struct AppViewController: View {
             }
         }
         .animation(.easeInOut(duration: 0.5), value: showLoading)
-        .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
+        .alert("Update Available", isPresented: $showUpdateAlert) {
+            Button("Update Now") {
+                if let url = appStoreURL { UIApplication.shared.open(url) }
+            }
+            Button("Later", role: .cancel) { }
+        } message: {
+            Text("A new version of St. Julitta Pearland is available on the App Store with the latest features and improvements.")
+        }
     }
 }
 
@@ -512,25 +533,6 @@ private struct SettingsTabView: View {
     }
 }
 
-// MARK: - Theme Settings (used by AppSettingsView)
-
-struct ThemeSettingsView: View {
-    @AppStorage("theme") private var theme: String = "system"
-
-    var body: some View {
-        Form {
-            Section(header: Text("Appearance")) {
-                Picker("Theme", selection: $theme) {
-                    Text("System").tag("system")
-                    Text("Light").tag("light")
-                    Text("Dark").tag("dark")
-                }
-                .pickerStyle(.segmented)
-            }
-        }
-        .navigationTitle("App Settings")
-    }
-}
 
 #Preview {
     AppViewController()
