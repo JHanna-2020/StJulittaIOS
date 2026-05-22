@@ -227,6 +227,10 @@ struct ContentView: View {
                     .tabItem { Label("Church", systemImage: "building.columns") }
                 MediaTabView()
                     .tabItem { Label("Media", systemImage: "music.note.list") }
+                NavigationStack {
+                    MetropolisEvents()
+                }
+                .tabItem { Label("Diocese", systemImage: "globe") }
                 PersonalTabView()
                     .tabItem { Label("Personal", systemImage: "person.crop.circle") }
                 SettingsTabView()
@@ -318,7 +322,6 @@ private struct ChurchTabView: View {
                             NavigationLink { SundaySchool() } label: {
                                 GridItemView(image: "sds", title: "Sunday School", fontSize: appFontSize, iconColor: .cyan)
                             }
-                            
                         }
                         .padding(.bottom, 16)
                     }

@@ -127,12 +127,12 @@ private let guideSections: [GuideSection] = [
         GuideQuestion(1, "Are you regular and receiving communion?", [
             GuideSubItem("When was the last time you received communion?")
         ]),
-        GuideQuestion(2, "Are you regular confession?", [
+        GuideQuestion(2, "Are you regular in confession?", [
             GuideSubItem("When was the last time you confessed?")
         ]),
         GuideQuestion(3, "If you are negligent, what is the reason?"),
         GuideQuestion(4, "Do you feel there is something you want to hide from your priest?"),
-        GuideQuestion(5, "Do you prepare an examine yourself thoroughly before confession?"),
+        GuideQuestion(5, "Do you prepare and examine yourself thoroughly before confession?"),
         GuideQuestion(6, "Are there repeated sins in your confessions?", [
             GuideSubItem("What have you done to overcome them?")
         ])
@@ -164,7 +164,7 @@ private let guideSections: [GuideSection] = [
 
     // MARK: Metanias
     GuideSection(title: "Metanias", systemIcon: "arrow.down.circle.fill", color: .orange, questions: [
-        GuideQuestion(1, "Do you do matanias that is, bowing before God while asking for forgiveness?", [
+        GuideQuestion(1, "Do you do metanias, that is, bowing before God while asking for forgiveness?", [
             GuideSubItem("How many do you do?"),
             GuideSubItem("Are they accompanied by short prayers?")
         ])
@@ -296,8 +296,8 @@ private let guideSections: [GuideSection] = [
             GuideSubItem("Do you make mistakes while discussing something?")
         ]),
         GuideQuestion(7, "Do you interfere in other people's business?", [
-            GuideSubItem("Do you Give your opinion even if you are not asked?"),
-            GuideSubItem("Do you like to be always critical of others, rebuke and advise others, even those whom are older than you, those who are strangers or even do not accept your advice?")
+            GuideSubItem("Do you give your opinion even if you are not asked?"),
+            GuideSubItem("Do you like to be always critical of others, rebuke and advise others, even those who are older than you, those who are strangers or even those who do not accept your advice?")
         ]),
         GuideQuestion(8, "Have you trained yourself to be silent?", [
             GuideSubItem("What are the results?")
