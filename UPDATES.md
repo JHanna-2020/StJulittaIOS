@@ -1,5 +1,16 @@
 # St. Julitta iOS App — Update History
 
+## Diocese Events Tab & Admin Camp Management
+**PR #35 · `diocese-tab-and-confession-hub`**
+- Added a **Diocese** tab (5th tab) showing diocesan camp events with expandable cards — each card displays the camp theme, scripture verse, who it's for, location (tappable → Google Maps), cost, registration window, contact phone, and a **Register Now** button
+- Static camp data (HS Girls, MS Girls, MS Boys summer 2026 camps) is bundled in the app; additional events are pulled live from Firestore (`diocesanCamps` collection)
+- Added camp image assets (HS Girls, MS Girls, MS Boys, Elementary) and diocese logo
+- Added **Manage Diocese Camps** section to the admin panel — admins can create new camp entries with all fields (title, theme, verse, dates, venue, cost, registration URL, accent color, flyer image) and delete existing ones
+- Admin panel refactored: all admin views moved from `Notifications.swift` into a dedicated `AdminView.swift`
+- Fixed several typos in `ConfessionGuide.swift` question text
+
+---
+
 ## Confession Hub & Navigation Restructure
 **PR #34 · `confession-hub-navigation`**
 - Added a **Confession Hub** page on the Church tab that groups all confession-related features in one place
