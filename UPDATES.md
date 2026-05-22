@@ -1,5 +1,24 @@
 # St. Julitta iOS App — Update History
 
+## Confession Hub & Navigation Restructure
+**PR #34 · `confession-hub-navigation`**
+- Added a **Confession Hub** page on the Church tab that groups all confession-related features in one place
+- Church tab Confession tile now opens the hub instead of going directly to the booking screen
+- Hub contains three sections: **Book a Confession**, **Confession Guide**, and **Kids Confession Guide**
+- Removed the Confession Guide and Kids Guide tiles from the Personal tab — Personal tab is now Reminders and Notes only
+- Updated onboarding to reflect that the guides are now under the Church tab
+
+---
+
+## App Update Checker, Sunday School & Appearance Fix
+**PR #33 · `add-confession-guide`**
+- Added an **App Update Checker** that runs on launch — fetches the current version from the App Store via the iTunes lookup API and shows a dismissible alert if a newer version is available
+- Added a **Sunday School** tile to the Church tab — tapping it shows information about the Sunday school servants and opens the external Sunday school website with a confirmation dialog
+- Fixed an appearance mode key mismatch where the `preferredColorScheme` modifier in `ContentView` conflicted with the `appearanceMode`-based color scheme set in `AppApp.swift` — dark/light/system mode now applies correctly on all screens
+- Removed dead `ThemeSettingsView` code that was no longer in use
+
+---
+
 ## Confession Guide & Kids Confession Guide
 **`fix/confessions`**
 - Added a **Confession Guide** page to the Personal tab — a read-only spiritual self-examination guide with four sections: Prayer, Fasting, Giving Alms, and Communion & Confession
