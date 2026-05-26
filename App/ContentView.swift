@@ -227,10 +227,6 @@ struct ContentView: View {
                     .tabItem { Label("Church", systemImage: "building.columns") }
                 MediaTabView()
                     .tabItem { Label("Media", systemImage: "music.note.list") }
-                NavigationStack {
-                    MetropolisEvents()
-                }
-                .tabItem { Label("Diocese", systemImage: "globe") }
                 PersonalTabView()
                     .tabItem { Label("Personal", systemImage: "person.crop.circle") }
                 SettingsTabView()
@@ -253,6 +249,7 @@ private struct ChurchTabView: View {
     @State private var showCopiedToast = false
     @EnvironmentObject var notificationStore: NotificationStore
     @StateObject private var calendarService = CalendarService()
+    @StateObject private var liveService = LiveStreamService()
 
     private var nextEvent: CalendarEvent? {
         let formatter = ISO8601DateFormatter()
@@ -276,6 +273,13 @@ private struct ChurchTabView: View {
                     TabHeader()
 
                     if showUI {
+                        if let videoId = liveService.liveVideoId {
+                            NavigationLink(destination: LiveStreamView(videoId: videoId)) {
+                                LiveNowBanner(fontSize: appFontSize)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
                         if let event = nextEvent {
                             NavigationLink(destination: ChurchCalendar(initialEvent: event)) {
                                 UpcomingEventBanner(event: event, fontSize: appFontSize)
@@ -387,11 +391,51 @@ private struct ChurchTabView: View {
             .onAppear {
                 notificationStore.startListening()
                 calendarService.fetchEvents()
+                liveService.startPolling()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     showUI = true
                 }
             }
+            .onDisappear {
+                liveService.stopPolling()
+            }
         }
+    }
+}
+
+// MARK: - Live Now Banner
+
+private struct LiveNowBanner: View {
+    let fontSize: Double
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(Color.red)
+                .frame(width: 10, height: 10)
+                .scaleEffect(pulse ? 1.4 : 1.0)
+                .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
+                .onAppear { pulse = true }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("LIVE NOW")
+                    .font(.system(size: fontSize - 3, weight: .bold))
+                    .foregroundColor(.red)
+                Text("St. Julitta — Live Service")
+                    .font(.system(size: fontSize - 1, weight: .medium))
+                    .foregroundColor(.primary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.caption)
+                .foregroundColor(Color(.tertiaryLabel))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.red.opacity(0.08))
+        .cornerRadius(12)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.red.opacity(0.3), lineWidth: 1))
     }
 }
 
@@ -530,6 +574,45 @@ private struct SettingsTabView: View {
     }
 }
 
+
+// MARK: - Live Stream View
+
+struct LiveStreamView: View {
+    let videoId: String
+    @AppStorage("appFontSize") var appFontSize: Double = 16
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                YouTubePlayerView(videoID: videoId)
+                    .frame(height: 220)
+                    .cornerRadius(12)
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 8, height: 8)
+                    Text("LIVE")
+                        .font(.system(size: appFontSize - 2, weight: .bold))
+                        .foregroundColor(.red)
+                }
+
+                Text("St. Julitta — Live Service")
+                    .font(.system(size: appFontSize + 2, weight: .semibold))
+
+                Button("Watch on YouTube") {
+                    if let url = URL(string: "https://www.youtube.com/watch?v=\(videoId)") {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding()
+        }
+        .navigationTitle("Live Stream")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
 
 #Preview {
     AppViewController()
