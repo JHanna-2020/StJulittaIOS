@@ -5,9 +5,14 @@
 //  Created by John Hanna on 3/20/26.
 //
 import SwiftUI
+import SafariServices
+
 struct SundaySchool: View {
     @AppStorage("appFontSize") var appFontSize: Double = 16
-    @State private var showAlert = false
+    @State private var showWebsite = false
+
+    private let websiteURL = URL(string: "https://stjulittacopticyouth.church/")
+
     var body: some View {
         Image("hg")
             .resizable()
@@ -19,7 +24,7 @@ struct SundaySchool: View {
         Text("Contact one of the Sunday school servants to make an account")
             .font(.system(size: appFontSize))
         
-        Button(action: { showAlert = true }) {
+        Button(action: { showWebsite = true }) {
             HStack(spacing: 8) {
                 Text("St. Julitta Sunday School")
                     .font(.system(size: appFontSize, weight: .semibold))
@@ -42,20 +47,25 @@ struct SundaySchool: View {
         }
         .padding(.horizontal)
 
-        .alert("Open Website?", isPresented: $showAlert) {
-            Button("Cancel", role: .cancel) { }
-            Button("Open") {
-                openSundaySchool()
+        .fullScreenCover(isPresented: $showWebsite) {
+            if let websiteURL {
+                SundaySchoolSafariView(url: websiteURL)
+                    .ignoresSafeArea()
             }
-        } message: {
-            Text("This will open the Sunday School website in your browser.")
+        }
+        .onAppear {
+            showWebsite = true
         }
     }
 }
-func openSundaySchool() {
-    if let url = URL(string:
-        "https://stjulittacopticyouth.church/") {
-        UIApplication.shared.open(url)
+
+private struct SundaySchoolSafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
     }
+
+    func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
 }
     

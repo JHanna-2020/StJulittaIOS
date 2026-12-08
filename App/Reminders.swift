@@ -153,7 +153,7 @@ private struct ReminderRow: View {
                 }
                 .font(.system(size: fontSize))
             }
-            .onChange(of: isEnabled) { enabled in
+            .onChange(of: isEnabled) { _, enabled in
                 ReminderScheduler.schedule(cfg: cfg, enabled: enabled, time: storedSeconds, days: daysMask)
             }
 
@@ -171,7 +171,7 @@ private struct ReminderRow: View {
                 .padding(.top, 12)
                 .labelsHidden()
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .onChange(of: storedSeconds) { newVal in
+                .onChange(of: storedSeconds) { _, newVal in
                     ReminderScheduler.schedule(cfg: cfg, enabled: isEnabled, time: newVal, days: daysMask)
                 }
 
