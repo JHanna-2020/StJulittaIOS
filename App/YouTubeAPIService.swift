@@ -29,23 +29,12 @@ class YouTubeAPIService: ObservableObject {
             endpoint += "&pageToken=\(token)"
         }
 
-        guard let url = URL(string: "https://api.media-d35.workers.dev/") else {
-            isLoading = false
-            return
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
         let body: [String: Any] = [
             "service": "youtube",
             "endpoint": endpoint
         ]
 
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        WorkerClient.post(body) { data, response, error in
             
             guard let data = data else {
                 DispatchQueue.main.async { self.isLoading = false }
@@ -113,6 +102,6 @@ class YouTubeAPIService: ObservableObject {
                 }
             }
             
-        }.resume()
+        }
     }
 }

@@ -20,17 +20,10 @@ class LiveStreamService: ObservableObject {
     private func check() {
         let endpoint = "https://www.googleapis.com/youtube/v3/search?part=snippet&channelId=\(Config.youtubeChannelId)&eventType=live&type=video&maxResults=1"
 
-        guard let url = URL(string: "https://api.media-d35.workers.dev/") else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+        WorkerClient.post([
             "service": "youtube",
             "endpoint": endpoint
-        ])
-
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+        ]) { [weak self] data, _, _ in
             guard let data else { return }
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             let items = json?["items"] as? [[String: Any]]
@@ -38,6 +31,6 @@ class LiveStreamService: ObservableObject {
             DispatchQueue.main.async {
                 self?.liveVideoId = videoId
             }
-        }.resume()
+        }
     }
 }

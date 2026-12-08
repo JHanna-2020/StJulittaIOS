@@ -1,42 +1,88 @@
+// Cloudflare Worker for the St. Julitta app.
+//
+// Required secrets / vars (wrangler secret put …):
+//   YOUTUBE_KEY, CALENDAR_KEY, DRIVE_KEY   Google API keys, each restricted to one API
+//   FIREBASE_API_KEY                       Firebase Web API key (token lookup + Firestore reads)
+//   FCM_PROJECT_ID                         Firebase project ID
+//   FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY      Service account for FCM sends
+//   RESEND_API_KEY                         Resend API key
+//
+// Optional:
+//   FIREBASE_PROJECT_NUMBER   Needed for App Check verification (GCM_SENDER_ID in GoogleService-Info.plist)
+//   APPCHECK_ENFORCE          "true" to reject requests without a valid App Check token
+//   ALLOW_LEGACY_EMAIL        "true" to keep accepting unauthenticated confession emails from old app versions
+//   BOOKING_EMAIL_TO          Recipient of new-booking emails
+//   CANCELLATION_EMAIL_TO     Recipient of cancellation emails
+//   EMAIL_FROM                Sender address (verify your domain in Resend first)
+
+const GOOGLE_ORIGIN = "https://www.googleapis.com";
+
+// Only these Google API paths may be proxied, so a caller can never point the worker
+// (and the API key it appends) at another host or API.
+const PROXY_RULES = {
+  youtube: {
+    key: (env) => env.YOUTUBE_KEY,
+    paths: [/^\/youtube\/v3\/playlistItems$/, /^\/youtube\/v3\/search$/],
+  },
+  calendar: {
+    key: (env) => env.CALENDAR_KEY,
+    paths: [/^\/calendar\/v3\/calendars\/admin(@|%40)stjulittapearland\.org\/events$/],
+  },
+  drive: {
+    key: (env) => env.DRIVE_KEY,
+    paths: [/^\/drive\/v3\/files$/],
+  },
+};
+
+const DEFAULT_BOOKING_EMAIL_TO = "hannagonjohn@gmail.com";
+const DEFAULT_CANCELLATION_EMAIL_TO = "frbarnabasmelek@gmail.com";
+const DEFAULT_EMAIL_FROM = "St. Julitta App <onboarding@resend.dev>";
+const CHURCH_TIME_ZONE = "America/Chicago";
+const MAX_ANNOUNCEMENT_LENGTH = 300;
+
 export default {
   async fetch(request, env) {
     try {
       if (request.method === "GET") {
         return new Response("Worker is running ✅", { status: 200 });
       }
+      if (request.method !== "POST") {
+        return new Response("Method not allowed", { status: 405 });
+      }
 
-      const body = await request.json();
-      const { service, endpoint, message } = body;
+      // App Check: verify when present; require when enforcement is switched on.
+      const appCheckToken = request.headers.get("X-Firebase-AppCheck");
+      const appCheckValid = appCheckToken ? await verifyAppCheckToken(appCheckToken, env) : false;
+      if (env.APPCHECK_ENFORCE === "true" && !appCheckValid) {
+        return new Response("Unauthorized", { status: 401 });
+      }
 
-      // 🔔 SEND NOTIFICATION
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return new Response("Bad request", { status: 400 });
+      }
+      const { service, endpoint, message } = body ?? {};
+
+      // 🔔 SEND NOTIFICATION (admins only)
       if (service === "notify") {
-        const idToken = body.token;
-        if (!idToken) {
-          return new Response("No token provided", { status: 401 });
-        }
-        const verifyRes = await fetch(
-          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${env.FIREBASE_API_KEY}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ idToken }),
-          }
-        );
-        const userData = await verifyRes.json();
-        if (!userData.users?.[0]) {
+        const user = await lookupFirebaseUser(body.token, env);
+        if (!user) {
           return new Response("Unauthorized", { status: 401 });
         }
-        if (userData.users[0].email !== "media@stjulittapearland.org") {
+        if (!isAdminUser(user)) {
           return new Response("Forbidden", { status: 403 });
+        }
+        if (typeof message !== "string" || !message.trim() || message.length > MAX_ANNOUNCEMENT_LENGTH) {
+          return new Response("Bad request", { status: 400 });
         }
         let accessToken;
         try {
           accessToken = await getFCMAccessToken(env);
         } catch (e) {
-          return new Response("FCM token error: " + e.message, { status: 500 });
-        }
-        if (!accessToken) {
-          return new Response("FCM token null", { status: 500 });
+          console.error("FCM token error", e);
+          return new Response("Notification service unavailable", { status: 502 });
         }
         const fcmRes = await fetch(
           `https://fcm.googleapis.com/v1/projects/${env.FCM_PROJECT_ID}/messages:send`,
@@ -55,68 +101,16 @@ export default {
             }),
           }
         );
-        const result = await fcmRes.json();
-        return new Response(JSON.stringify(result), {
-          headers: { "Content-Type": "application/json" },
-          status: fcmRes.status,
-        });
+        if (!fcmRes.ok) {
+          console.error("FCM send failed", fcmRes.status, await fcmRes.text());
+          return new Response("Failed to send notification", { status: 502 });
+        }
+        return jsonResponse({ ok: true });
       }
 
-      // 📧 CONFESSION BOOKING EMAIL
-      if (service === "confessionEmail") {
-        const { name, phone, dateTime } = body;
-        const emailRes = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${env.RESEND_API_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: "St. Julitta App <onboarding@resend.dev>",
-            to: "hannagonjohn@gmail.com",
-            subject: "New Confession Booking",
-            html: `<h2>New Confession Appointment</h2>
-              <p>Someone has booked a confession slot:</p>
-              <ul>
-                <li><strong>Name:</strong> ${escapeHtml(name)}</li>
-                <li><strong>Phone:</strong> ${escapeHtml(phone)}</li>
-                <li><strong>Time:</strong> ${escapeHtml(dateTime)}</li>
-              </ul>`,
-          }),
-        });
-        return new Response(JSON.stringify({ ok: emailRes.ok }), {
-          headers: { "Content-Type": "application/json" },
-          status: emailRes.status,
-        });
-      }
-
-      // 📧 CONFESSION CANCELLATION EMAIL
-      if (service === "confessionCancellation") {
-        const { name, phone, dateTime } = body;
-        const emailRes = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${env.RESEND_API_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: "St. Julitta App <onboarding@resend.dev>",
-            to: "frbarnabasmelek@gmail.com",
-            subject: "Confession Booking Cancelled",
-            html: `<h2>Confession Appointment Cancelled</h2>
-              <p>The following confession slot has been cancelled:</p>
-              <ul>
-                <li><strong>Name:</strong> ${escapeHtml(name)}</li>
-                <li><strong>Phone:</strong> ${escapeHtml(phone)}</li>
-                <li><strong>Time:</strong> ${escapeHtml(dateTime)}</li>
-              </ul>
-              <p>The slot is now available for someone else to book.</p>`,
-          }),
-        });
-        return new Response(JSON.stringify({ ok: emailRes.ok }), {
-          headers: { "Content-Type": "application/json" },
-          status: emailRes.status,
-        });
+      // 📧 CONFESSION BOOKING / CANCELLATION EMAILS
+      if (service === "confessionEmail" || service === "confessionCancellation") {
+        return await handleConfessionEmail(service, body, env);
       }
 
       // ⛪ DIOCESE Q&A — Categories
@@ -172,12 +166,15 @@ export default {
         const isSearch = !!body.query;
 
         if (!isSearch) {
+          const catid = String(body.catid ?? "");
+          if (!isNumericID(catid)) return new Response("Bad request", { status: 400 });
+
           const cache = caches.default;
-          const cacheKey = new Request(`https://cache.internal/dioceseQAList?catid=${body.catid}`);
+          const cacheKey = new Request(`https://cache.internal/dioceseQAList?catid=${catid}`);
           const cached = await cache.match(cacheKey);
           if (cached) return cached;
 
-          const res = await fetch(`${baseURL}?catid=${body.catid}`);
+          const res = await fetch(`${baseURL}?catid=${catid}`);
           const html = await res.text();
           const re = /<li class="cat"><a href="index\.php\?qid=(\d+)[^"]*" class="cat">([\s\S]*?)<\/a><\/li>/g;
           const questions = [];
@@ -198,6 +195,9 @@ export default {
         }
 
         // Search — not cached, always live
+        if (typeof body.query !== "string" || body.query.length > 100) {
+          return new Response("Bad request", { status: 400 });
+        }
         const url = `${baseURL}?runsearch=yes&searchquery=${encodeURIComponent(body.query)}`;
         const res = await fetch(url);
         const html = await res.text();
@@ -218,6 +218,9 @@ export default {
 
       // ⛪ DIOCESE Q&A — Question Detail
       if (service === "dioceseQADetail") {
+        const qid = String(body.qid ?? "");
+        if (!isNumericID(qid)) return new Response("Bad request", { status: 400 });
+
         const decodeEntities = (s) =>
           s
             .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(parseInt(n)))
@@ -227,10 +230,10 @@ export default {
             .replace(/&ldquo;/gi, "“")
             .replace(/&amp;/gi, "&")
             .replace(/&nbsp;/gi, " ")
-            .replace(//g, "’")
-            .replace(/�/g, "’");
+            .replace(/\u0092/g, "’")
+            .replace(/\uFFFD/g, "’");
 
-        const res = await fetch(`https://qa.suscopts.org/index.php?qid=${body.qid}`);
+        const res = await fetch(`https://qa.suscopts.org/index.php?qid=${qid}`);
         const html = await res.text();
 
         let question = "";
@@ -258,7 +261,7 @@ export default {
         }
 
         return new Response(
-          JSON.stringify({ id: String(body.qid), question, answers }),
+          JSON.stringify({ id: qid, question, answers }),
           {
             headers: {
               "Content-Type": "application/json",
@@ -269,34 +272,262 @@ export default {
       }
 
       // 🌐 API Proxy (YouTube, Calendar, Drive)
-      let apiKey = "";
-      if (service === "youtube") apiKey = env.YOUTUBE_KEY;
-      else if (service === "calendar") apiKey = env.CALENDAR_KEY;
-      else if (service === "drive") apiKey = env.DRIVE_KEY;
-      else return new Response("Unknown service", { status: 400 });
+      const target = buildProxyURL(service, endpoint, env);
+      if (!target) {
+        return new Response("Bad request", { status: 400 });
+      }
 
-      const url = endpoint.includes("?")
-        ? `${endpoint}&key=${apiKey}`
-        : `${endpoint}?key=${apiKey}`;
-
-      const response = await fetch(url);
+      const response = await fetch(target.toString());
       const data = await response.json();
 
       return new Response(JSON.stringify(data), {
+        status: response.status,
         headers: { "Content-Type": "application/json" },
       });
     } catch (err) {
-      return new Response("Error: " + err.toString(), { status: 500 });
+      console.error("Unhandled worker error", err);
+      return new Response("Internal error", { status: 500 });
     }
   },
 };
+
+// MARK: - Google API proxy
+
+/// Parses the client-supplied endpoint and returns a URL with the server key attached,
+/// or null if the endpoint isn't an allowed Google API path for that service.
+function buildProxyURL(service, endpoint, env) {
+  const rule = PROXY_RULES[service];
+  if (!rule || typeof endpoint !== "string") return null;
+
+  let url;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return null;
+  }
+  if (url.origin !== GOOGLE_ORIGIN || url.username || url.password) return null;
+  if (!rule.paths.some((re) => re.test(url.pathname))) return null;
+
+  url.searchParams.delete("key");
+  url.searchParams.set("key", rule.key(env));
+  return url;
+}
+
+// MARK: - Confession emails
+
+async function handleConfessionEmail(service, body, env) {
+  const isBooking = service === "confessionEmail";
+  const name = clip(body.name, 100);
+  const phone = clip(body.phone, 30);
+  let when;
+
+  const user = await lookupFirebaseUser(body.token, env);
+  if (user) {
+    // Only send if the slot really is in the state this user claims to have put it in.
+    const slot = await fetchConfessionSlot(body.slotId, env);
+    if (!slot) return new Response("Not found", { status: 404 });
+    const ownsChange = isBooking
+      ? slot.isBooked && slot.bookedBy === user.localId
+      : !slot.isBooked && slot.cancelledBy === user.localId;
+    if (!ownsChange) return new Response("Forbidden", { status: 403 });
+
+    // One email per slot / user / action per hour, so a valid booking can't be replayed to spam.
+    const cache = caches.default;
+    const dedupeKey = new Request(`https://cache.internal/${service}/${body.slotId}/${user.localId}`);
+    if (await cache.match(dedupeKey)) return jsonResponse({ ok: true, duplicate: true });
+    await cache.put(dedupeKey, new Response("1", { headers: { "Cache-Control": "max-age=3600" } }));
+
+    when = formatSlotTime(slot.dateTime);
+  } else if (env.ALLOW_LEGACY_EMAIL === "true") {
+    // Transitional path for app versions released before authenticated bookings.
+    when = clip(body.dateTime, 80);
+  } else {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  const html = isBooking
+    ? `<h2>New Confession Appointment</h2>
+       <p>Someone has booked a confession slot:</p>
+       <ul>
+         <li><strong>Name:</strong> ${escapeHtml(name)}</li>
+         <li><strong>Phone:</strong> ${escapeHtml(phone)}</li>
+         <li><strong>Time:</strong> ${escapeHtml(when)}</li>
+       </ul>`
+    : `<h2>Confession Appointment Cancelled</h2>
+       <p>The following confession slot has been cancelled:</p>
+       <ul>
+         <li><strong>Name:</strong> ${escapeHtml(name)}</li>
+         <li><strong>Phone:</strong> ${escapeHtml(phone)}</li>
+         <li><strong>Time:</strong> ${escapeHtml(when)}</li>
+       </ul>
+       <p>The slot is now available for someone else to book.</p>`;
+
+  const emailRes = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: env.EMAIL_FROM || DEFAULT_EMAIL_FROM,
+      to: isBooking
+        ? env.BOOKING_EMAIL_TO || DEFAULT_BOOKING_EMAIL_TO
+        : env.CANCELLATION_EMAIL_TO || DEFAULT_CANCELLATION_EMAIL_TO,
+      subject: isBooking ? "New Confession Booking" : "Confession Booking Cancelled",
+      html,
+    }),
+  });
+  if (!emailRes.ok) {
+    console.error("Resend failed", emailRes.status, await emailRes.text());
+  }
+  return jsonResponse({ ok: emailRes.ok }, emailRes.ok ? 200 : 502);
+}
+
+/// Reads a confession slot through the Firestore REST API (slots are publicly readable).
+async function fetchConfessionSlot(slotId, env) {
+  if (typeof slotId !== "string" || !/^[A-Za-z0-9]{1,40}$/.test(slotId)) return null;
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${env.FCM_PROJECT_ID}/databases/(default)/documents/confession_slots/${slotId}?key=${env.FIREBASE_API_KEY}`
+  );
+  if (!res.ok) return null;
+  const doc = await res.json();
+  const f = doc.fields ?? {};
+  return {
+    isBooked: f.isBooked?.booleanValue === true,
+    bookedBy: f.bookedBy?.stringValue ?? null,
+    cancelledBy: f.cancelledBy?.stringValue ?? null,
+    dateTime: f.dateTime?.timestampValue ?? null,
+  };
+}
+
+function formatSlotTime(timestamp) {
+  if (!timestamp) return "";
+  return new Date(timestamp).toLocaleString("en-US", {
+    timeZone: CHURCH_TIME_ZONE,
+    dateStyle: "full",
+    timeStyle: "short",
+  });
+}
+
+// MARK: - Firebase Auth
+
+/// Validates a Firebase ID token and returns the user record, or null if the token is invalid.
+async function lookupFirebaseUser(idToken, env) {
+  if (typeof idToken !== "string" || !idToken) return null;
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${env.FIREBASE_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken }),
+    }
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.users?.[0] ?? null;
+}
+
+/// Admins are marked with the `admin: true` custom claim (see scripts/set-admin-claim.mjs).
+function isAdminUser(user) {
+  try {
+    return JSON.parse(user.customAttributes || "{}").admin === true;
+  } catch {
+    return false;
+  }
+}
+
+// MARK: - App Check
+
+let appCheckJWKS = null;
+let appCheckJWKSFetchedAt = 0;
+
+async function getAppCheckJWKS() {
+  // Google recommends caching the JWKS for no more than 6 hours.
+  if (appCheckJWKS && Date.now() - appCheckJWKSFetchedAt < 6 * 3600 * 1000) return appCheckJWKS;
+  const res = await fetch("https://firebaseappcheck.googleapis.com/v1/jwks");
+  appCheckJWKS = await res.json();
+  appCheckJWKSFetchedAt = Date.now();
+  return appCheckJWKS;
+}
+
+async function verifyAppCheckToken(token, env) {
+  try {
+    const projectNumber = env.FIREBASE_PROJECT_NUMBER;
+    if (!projectNumber) return false;
+    const [headerB64, payloadB64, signatureB64] = token.split(".");
+    if (!signatureB64) return false;
+
+    const header = JSON.parse(base64UrlToText(headerB64));
+    if (header.alg !== "RS256" || header.typ !== "JWT") return false;
+
+    const jwks = await getAppCheckJWKS();
+    const jwk = jwks.keys?.find((k) => k.kid === header.kid);
+    if (!jwk) return false;
+
+    const key = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const signatureValid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      key,
+      base64UrlToBytes(signatureB64),
+      new TextEncoder().encode(`${headerB64}.${payloadB64}`)
+    );
+    if (!signatureValid) return false;
+
+    const claims = JSON.parse(base64UrlToText(payloadB64));
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    return (
+      claims.iss === `https://firebaseappcheck.googleapis.com/${projectNumber}` &&
+      audiences.includes(`projects/${projectNumber}`) &&
+      typeof claims.exp === "number" &&
+      claims.exp > Date.now() / 1000
+    );
+  } catch {
+    return false;
+  }
+}
+
+function base64UrlToBytes(s) {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=");
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function base64UrlToText(s) {
+  return new TextDecoder().decode(base64UrlToBytes(s));
+}
+
+// MARK: - Helpers
+
+function jsonResponse(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function isNumericID(s) {
+  return /^\d{1,6}$/.test(s);
+}
+
+function clip(value, max) {
+  return String(value ?? "").slice(0, max);
+}
 
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 async function getFCMAccessToken(env) {

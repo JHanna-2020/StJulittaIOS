@@ -50,7 +50,7 @@ struct Announcements: View {
                                         .frame(maxWidth: .infinity)
                                         .frame(maxHeight: 220)
                                         .padding(.top, 4)
-                                } else if type == "pdf", let pdfURL = URL(string: urlString) {
+                                } else if type == "pdf", let pdfURL = URL(string: urlString), pdfURL.isSafeExternalLink {
                                     Button {
                                         UIApplication.shared.open(pdfURL)
                                     } label: {
@@ -180,19 +180,15 @@ struct AttachmentImageView: View {
 
     private func resolveImage() {
         guard resolvedImage == nil else { return }
-        if urlString.hasPrefix("data:image"),
-           let commaIndex = urlString.firstIndex(of: ",") {
-            let b64 = String(urlString[urlString.index(after: commaIndex)...])
-            if let data = Data(base64Encoded: b64) {
-                resolvedImage = UIImage(data: data)
-            }
-        } else if let url = URL(string: urlString) {
+        if urlString.hasPrefix("data:image") {
+            resolvedImage = SafeImage.fromDataURL(urlString)
+        } else if let url = URL(string: urlString), url.isSafeExternalLink {
             if let cached = Self.imageCache.object(forKey: urlString as NSString) {
                 resolvedImage = cached
                 return
             }
             URLSession.shared.dataTask(with: url) { data, _, _ in
-                if let data, let img = UIImage(data: data) {
+                if let data, let img = SafeImage.downsampled(data) {
                     Self.imageCache.setObject(img, forKey: urlString as NSString)
                     DispatchQueue.main.async { resolvedImage = img }
                 }

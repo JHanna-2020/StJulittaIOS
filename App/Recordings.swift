@@ -14,7 +14,7 @@ class PlaylistStore: ObservableObject {
             .order(by: "createdAt")
             .addSnapshotListener { snapshot, _ in
                 guard let snapshot else { return }
-                self.dynamicPlaylists = snapshot.documents.compactMap { doc in
+                let playlists = snapshot.documents.compactMap { doc -> YouTubePlaylist? in
                     guard let title = doc["title"] as? String,
                           let playlistId = doc["playlistId"] as? String else { return nil }
                     return YouTubePlaylist(
@@ -23,6 +23,9 @@ class PlaylistStore: ObservableObject {
                         docId: doc.documentID,
                         imageURL: doc["imageURL"] as? String
                     )
+                }
+                DispatchQueue.main.async {
+                    self.dynamicPlaylists = playlists
                 }
             }
     }

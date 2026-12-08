@@ -1,0 +1,91 @@
+rules_version = '2';
+
+// Deploy with: firebase deploy --only firestore:rules
+// Admins are marked with the custom claim { admin: true } — see scripts/set-admin-claim.mjs.
+// Regular app users sign in anonymously, so every booking is tied to a stable uid.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function isHttpsOrDataImage(value) {
+      return value is string && value.size() < 800000
+        && (value.matches('https://.*') || value.matches('data:image/.*'));
+    }
+
+    // Announcements
+    match /notifications/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 300
+        && (!('attachmentURL' in request.resource.data) || isHttpsOrDataImage(request.resource.data.attachmentURL));
+      allow delete: if isAdmin();
+    }
+
+    // Resource links
+    match /resources/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('https://.*');
+      allow delete: if isAdmin();
+    }
+
+    // Sermon playlists
+    match /playlists/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Diocesan camps
+    match /diocesanCamps/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && (!('registrationURL' in request.resource.data) || request.resource.data.registrationURL.matches('https://.*'))
+        && (!('flyerImageData' in request.resource.data) || isHttpsOrDataImage(request.resource.data.flyerImageData));
+      allow delete: if isAdmin();
+    }
+
+    // Recurring confession schedules (only the admin view reads these)
+    match /confession_recurring/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // Confession slots
+    match /confession_slots/{id} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        // Book: only an open slot, bound to the caller's uid.
+        || (isSignedIn()
+            && resource.data.isBooked == false
+            && request.resource.data.isBooked == true
+            && request.resource.data.bookedBy == request.auth.uid
+            && changedOnly(['isBooked', 'bookedBy']))
+        // Cancel: only your own booking.
+        || (isSignedIn()
+            && resource.data.isBooked == true
+            && resource.data.bookedBy == request.auth.uid
+            && request.resource.data.isBooked == false
+            && !('bookedBy' in request.resource.data)
+            && request.resource.data.cancelledBy == request.auth.uid
+            && changedOnly(['isBooked', 'bookedBy', 'cancelledBy']));
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
