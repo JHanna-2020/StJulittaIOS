@@ -10,12 +10,29 @@ struct PersonalNote: Identifiable, Codable {
 
 class NotesStore: ObservableObject {
     @Published var notes: [PersonalNote] = []
-    private let key = "personalNotes"
+    /// Legacy UserDefaults key, migrated to `fileURL` on first load.
+    private let legacyKey = "personalNotes"
+
+    /// Notes are stored in Application Support with complete file protection, so they
+    /// can't be read while the device is locked.
+    private var fileURL: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("personalNotes.json")
+    }
 
     init() { load() }
 
     func load() {
-        guard let data = UserDefaults.standard.data(forKey: key),
+        if let legacy = UserDefaults.standard.data(forKey: legacyKey),
+           let decoded = try? JSONDecoder().decode([PersonalNote].self, from: legacy) {
+            notes = decoded.sorted { $0.updatedAt > $1.updatedAt }
+            // Only drop the old copy once the protected file has been written.
+            if save() { UserDefaults.standard.removeObject(forKey: legacyKey) }
+            return
+        }
+        guard let fileURL,
+              let data = try? Data(contentsOf: fileURL),
               let decoded = try? JSONDecoder().decode([PersonalNote].self, from: data)
         else { return }
         notes = decoded.sorted { $0.updatedAt > $1.updatedAt }
@@ -42,9 +59,14 @@ class NotesStore: ObservableObject {
         save()
     }
 
-    private func save() {
-        if let data = try? JSONEncoder().encode(notes) {
-            UserDefaults.standard.set(data, forKey: key)
+    @discardableResult
+    private func save() -> Bool {
+        guard let fileURL, let data = try? JSONEncoder().encode(notes) else { return false }
+        do {
+            try data.write(to: fileURL, options: [.atomic, .completeFileProtection])
+            return true
+        } catch {
+            return false
         }
     }
 }

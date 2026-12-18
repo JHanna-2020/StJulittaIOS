@@ -135,7 +135,10 @@ struct SermonView: View {
     }
 
     private func destURL(for file: DriveFile) -> URL {
-        let fileName = file.name.hasSuffix(".mp3") ? file.name : file.name + ".mp3"
+        // Keep only the last path component so a Drive file name like "../x" can't escape tmp/.
+        var baseName = URL(fileURLWithPath: file.name).lastPathComponent
+        if baseName.isEmpty || baseName == "." || baseName == ".." || baseName == "/" { baseName = file.id }
+        let fileName = baseName.hasSuffix(".mp3") ? baseName : baseName + ".mp3"
         return FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
     }
 

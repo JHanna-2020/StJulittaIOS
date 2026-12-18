@@ -2,6 +2,12 @@ import SwiftUI
 import Combine
 import WidgetKit
 
+private func parseEventDateTime(_ dateTime: String) -> Date? {
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return fractional.date(from: dateTime) ?? ISO8601DateFormatter().date(from: dateTime)
+}
+
 // Mirrors WidgetEvent in the widget extension — must stay in sync
 private struct WidgetEvent: Codable {
     let summary: String
@@ -59,11 +65,10 @@ struct ChurchCalendar: View {
 
     var currentMonthEvents: [CalendarEvent] {
         let calendar = Calendar.current
-        let formatter = ISO8601DateFormatter()
 
         return service.events.compactMap { event -> (CalendarEvent, Date)? in
             guard let dateTime = event.start.dateTime,
-                  let date = formatter.date(from: dateTime) else { return nil }
+                  let date = parseEventDateTime(dateTime) else { return nil }
             return (event, date)
         }
         .filter { _, date in
@@ -193,7 +198,7 @@ struct ListViewSection: View {
                     .padding(.horizontal)
                 }
                 .onAppear { scrollToToday(proxy: proxy) }
-                .onChange(of: currentMonth) { _ in scrollToToday(proxy: proxy) }
+                .onChange(of: currentMonth) { scrollToToday(proxy: proxy) }
             }
         }
     }
@@ -239,9 +244,10 @@ struct CalendarGridView: View {
     let events: [CalendarEvent]
     @State private var selectedEvent: CalendarEvent?
     @State private var currentMonth = Date()
-    @AppStorage("fontSize") private var fontSize: Double = 1.0
     @AppStorage("appFontSize") private var appFontSize: Double = 16
     let columns = Array(repeating: GridItem(.flexible()), count: 7)
+
+    private var fontScale: Double { appFontSize / 16 }
 
     var body: some View {
         let days = generateDaysInMonth()
@@ -264,15 +270,15 @@ struct CalendarGridView: View {
                 }
             }
 
-            LazyVGrid(columns: columns, spacing: 10 * fontSize) {
+            LazyVGrid(columns: columns, spacing: 10 * fontScale) {
                 ForEach(0..<leadingOffset, id: \.self) { _ in
-                    Color.clear.frame(minHeight: 60 * fontSize)
+                    Color.clear.frame(minHeight: 60 * fontScale)
                 }
                 ForEach(days, id: \.self) { date in
                     CalendarDayCell(
                         date: date,
                         events: eventsForDate(date),
-                        fontSize: fontSize,
+                        fontSize: fontScale,
                         appFontSize: appFontSize,
                         onTap: { selectedEvent = $0 }
                     )
@@ -300,10 +306,9 @@ struct CalendarGridView: View {
     }
 
     func eventsForDate(_ date: Date) -> [CalendarEvent] {
-        let formatter = ISO8601DateFormatter()
         return events.filter {
             guard let dateTime = $0.start.dateTime,
-                  let eventDate = formatter.date(from: dateTime) else { return false }
+                  let eventDate = parseEventDateTime(dateTime) else { return false }
             return Calendar.current.isDate(eventDate, inSameDayAs: date)
         }
     }
@@ -378,6 +383,11 @@ struct CalendarEvent: Identifiable, Codable {
     struct EventDate: Codable {
         let dateTime: String?
         let date: String?
+
+        var parsedDateTime: Date? {
+            guard let dateTime else { return nil }
+            return parseEventDateTime(dateTime)
+        }
     }
 }
 
@@ -401,14 +411,7 @@ class CalendarService: ObservableObject {
         let encodedCalendarID = calendarID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? calendarID
         let endpoint = "https://www.googleapis.com/calendar/v3/calendars/\(encodedCalendarID)/events?singleEvents=true&orderBy=startTime"
 
-        guard let url = URL(string: "https://api.media-d35.workers.dev/") else { return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["service": "calendar", "endpoint": endpoint])
-
-        URLSession.shared.dataTask(with: request) { data, _, error in
+        WorkerClient.post(["service": "calendar", "endpoint": endpoint]) { data, _, error in
             if error != nil {
                 DispatchQueue.main.async { self.isOffline = true }
                 return
@@ -433,16 +436,15 @@ class CalendarService: ObservableObject {
                     #endif
                 }
             }
-        }.resume()
+        }
     }
 
     private func saveNextEventToWidget(from events: [CalendarEvent]) {
         let now = Date()
-        let isoFormatter = ISO8601DateFormatter()
         let next = events
             .compactMap { event -> (CalendarEvent, Date)? in
                 guard let dateTime = event.start.dateTime,
-                      let date = isoFormatter.date(from: dateTime) else { return nil }
+                      let date = parseEventDateTime(dateTime) else { return nil }
                 return (event, date)
             }
             .filter { $0.1 > now }
@@ -455,7 +457,7 @@ class CalendarService: ObservableObject {
         display.dateStyle = .medium
         display.timeStyle = .short
         var dateString = ""
-        if let dt = event.start.dateTime, let d = isoFormatter.date(from: dt) {
+        if let dt = event.start.dateTime, let d = parseEventDateTime(dt) {
             dateString = display.string(from: d)
         }
 
@@ -515,8 +517,7 @@ struct EventDetailView: View {
     }
 
     private func formatDate(_ eventDate: CalendarEvent.EventDate) -> String {
-        let formatter = ISO8601DateFormatter()
-        if let dateTime = eventDate.dateTime, let date = formatter.date(from: dateTime) {
+        if let dateTime = eventDate.dateTime, let date = parseEventDateTime(dateTime) {
             let display = DateFormatter()
             display.dateStyle = .full
             display.timeStyle = .short

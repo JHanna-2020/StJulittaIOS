@@ -31,6 +31,8 @@ struct NewComersForm: View {
 
     @State private var form = NewcomerFormData()
     @State private var showThankYou = false
+    @State private var isSubmitting = false
+    @State private var showSubmitError = false
 
     var body: some View {
         NavigationView {
@@ -47,6 +49,12 @@ struct NewComersForm: View {
             .navigationTitle("New Members")
             .toolbar { keyboardToolbar }
             .overlay { if showThankYou { ThankYouOverlay(fontSize: fontSize, onDismiss: handleDismiss) } }
+            .disabled(isSubmitting)
+            .alert("Couldn't Submit", isPresented: $showSubmitError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Your form wasn't sent. Please check your connection and try again.")
+            }
         }
         .navigationViewStyle(.stack)
     }
@@ -54,8 +62,17 @@ struct NewComersForm: View {
     // MARK: - Actions
 
     private func handleSubmit() {
-        submitForm(form)
-        withAnimation(.easeInOut(duration: 0.3)) { showThankYou = true }
+        guard !isSubmitting else { return }
+        isSubmitting = true
+        Task {
+            let succeeded = await submitForm(form)
+            isSubmitting = false
+            if succeeded {
+                withAnimation(.easeInOut(duration: 0.3)) { showThankYou = true }
+            } else {
+                showSubmitError = true
+            }
+        }
     }
 
     private func handleDismiss() {
@@ -156,7 +173,7 @@ private struct FamilySection: View {
         Section(header: Text("Family Information").font(.headline)) {
             Toggle("Add Family Members", isOn: $form.includeFamily)
                 .font(.system(size: fontSize))
-                .onChange(of: form.includeFamily) { isOn in
+                .onChange(of: form.includeFamily) { _, isOn in
                     if isOn && form.familyMembers.isEmpty {
                         form.familyMembers.append(FamilyMember())
                     } else if !isOn {
@@ -322,7 +339,7 @@ private struct PhoneField: View {
         TextField(placeholder, text: $phone)
             .font(.system(size: fontSize))
             .keyboardType(.numberPad)
-            .onChange(of: phone) { newValue in
+            .onChange(of: phone) { _, newValue in
                 let formatted = formatPhoneNumber(newValue.filter(\.isNumber))
                 if phone != formatted { phone = formatted }
             }
@@ -386,8 +403,9 @@ private struct ThankYouOverlay: View {
 
 // MARK: - Network
 
-private func submitForm(_ form: NewcomerFormData) {
-    guard let url = URL(string: "https://script.google.com/macros/s/AKfycbzbgVlopa6--O5DQ7ihuVXDDJrGFW8qv3XCliHqBTLh07r9a003aX83UWh8198ItPgf6Q/exec") else { return }
+/// Posts the form and returns whether the webhook accepted it.
+private func submitForm(_ form: NewcomerFormData) async -> Bool {
+    guard let url = URL(string: "https://script.google.com/macros/s/AKfycbzbgVlopa6--O5DQ7ihuVXDDJrGFW8qv3XCliHqBTLh07r9a003aX83UWh8198ItPgf6Q/exec") else { return false }
 
     let familyData = form.familyMembers
         .filter { !$0.name.isEmpty }
@@ -402,14 +420,16 @@ private func submitForm(_ form: NewcomerFormData) {
         "family": familyData
     ]
 
-    guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
+    guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return false }
 
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.httpBody = body
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-    URLSession.shared.dataTask(with: request).resume()
+    guard let (_, response) = try? await URLSession.shared.data(for: request),
+          let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+    return (200..<300).contains(status)
 }
 
 // MARK: - Helpers

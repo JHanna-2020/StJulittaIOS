@@ -9,6 +9,8 @@ struct AudioPlayerView: View {
     @StateObject private var vm = AudioPlayerViewModel()
     @State private var currentIndex: Int
     @State private var showSleepPicker = false
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     init(file: DriveFile, appFontSize: Double) {
         self.files = [file]
@@ -52,9 +54,9 @@ struct AudioPlayerView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let isLandscape = geo.size.width > geo.size.height
+            let useWideLayout = horizontalSizeClass == .regular || verticalSizeClass == .compact
             ZStack {
-                if isLandscape {
+                if useWideLayout {
                     HStack(spacing: 32) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 20)
@@ -250,7 +252,7 @@ struct AudioPlayerView: View {
             }
         }
         .onDisappear { vm.cleanup() }
-        .onChange(of: vm.trackFinished) { finished in
+        .onChange(of: vm.trackFinished) { _, finished in
             if finished && hasNext { playNext() }
         }
     }

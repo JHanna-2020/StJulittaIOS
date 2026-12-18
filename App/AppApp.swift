@@ -8,6 +8,7 @@ struct AppApp: App {
 
 
     @AppStorage("appearanceMode") var appearanceMode = 0
+    @Environment(\.scenePhase) private var scenePhase
 
     var selectedColorScheme: ColorScheme? {
         switch appearanceMode {
@@ -24,6 +25,12 @@ struct AppApp: App {
         WindowGroup {
             AppViewController()
                 .preferredColorScheme(selectedColorScheme)
+                // Cover the UI in the app switcher so notes and forms don't show up in the snapshot.
+                .overlay {
+                    if scenePhase != .active {
+                        Color(.systemBackground).ignoresSafeArea()
+                    }
+                }
         }
     }
 }

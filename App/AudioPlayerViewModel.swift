@@ -20,6 +20,7 @@ class AudioPlayerViewModel: ObservableObject {
     private var sleepTimer: Timer?
     private var player: AVPlayer?
     private var timeObserver: Any?
+    private var playbackEndObserver: NSObjectProtocol?
     private var statusCancellable: AnyCancellable?
     private var trackTitle: String = ""
     private var fileID: String = ""
@@ -58,7 +59,7 @@ class AudioPlayerViewModel: ObservableObject {
             UserDefaults.standard.set(currentTime, forKey: "playpos_\(self.fileID)")
         }
         removeTimeObserver()
-        NotificationCenter.default.removeObserver(self, name: .AVPlayerItemDidPlayToEndTime, object: nil)
+        removePlaybackEndObserver()
 
         trackTitle = title
         self.fileID = fileID
@@ -106,9 +107,21 @@ class AudioPlayerViewModel: ObservableObject {
         }
     }
 
+    private func removePlaybackEndObserver() {
+        if let playbackEndObserver {
+            NotificationCenter.default.removeObserver(playbackEndObserver)
+            self.playbackEndObserver = nil
+        }
+    }
+
     private func observePlaybackEnd() {
-        NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: player?.currentItem, queue: .main) { [weak self] _ in
-            DispatchQueue.main.async {
+        removePlaybackEndObserver()
+        playbackEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: player?.currentItem,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.isPlaying = false
                 self.trackFinished = true
@@ -193,9 +206,10 @@ class AudioPlayerViewModel: ObservableObject {
         cmd.skipForwardCommand.removeTarget(nil)
 
         cmd.playCommand.addTarget { [weak self] _ in
-            self?.player?.play()
-            self?.isPlaying = true
-            self?.updateNowPlaying()
+            guard let self else { return .commandFailed }
+            self.player?.playImmediately(atRate: self.playbackRate)
+            self.isPlaying = true
+            self.updateNowPlaying()
             return .success
         }
 
@@ -276,6 +290,7 @@ class AudioPlayerViewModel: ObservableObject {
             UserDefaults.standard.set(currentTime, forKey: "playpos_\(fileID)")
         }
         removeTimeObserver()
+        removePlaybackEndObserver()
         statusCancellable?.cancel()
         player = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil

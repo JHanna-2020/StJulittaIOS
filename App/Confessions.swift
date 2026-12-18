@@ -1,4 +1,5 @@
 import SwiftUI
+import FirebaseAuth
 import FirebaseFirestore
 import Combine
 import UserNotifications
@@ -36,14 +37,48 @@ private enum ConfessionReminder {
 
 // MARK: - Shared Helpers
 
-private let workerURL = URL(string: "https://api.media-d35.workers.dev")!
+/// Asks the worker to email the priest about a booking change. The worker checks the
+/// caller's ID token against the slot's `bookedBy` / `cancelledBy` before sending.
+private func sendConfessionEmail(service: String, slot: ConfessionSlot, name: String, phone: String) {
+    Task {
+        let token = try? await Auth.auth().currentUser?.getIDToken()
+        _ = try? await WorkerClient.post([
+            "service": service,
+            "slotId": slot.id,
+            "token": token ?? "",
+            "name": name,
+            "phone": phone,
+            "dateTime": fullDateFormatter.string(from: slot.dateTime)
+        ])
+    }
+}
 
-private func sendWorkerPost(_ payload: [String: Any]) {
-    var req = URLRequest(url: workerURL)
-    req.httpMethod = "POST"
-    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-    URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
+/// Booker name and phone live in the Keychain, not UserDefaults.
+private enum BookerContact {
+    static let nameKey = "myBookedName"
+    static let phoneKey = "myBookedPhone"
+
+    static func save(name: String, phone: String) {
+        KeychainStore.set(name, for: nameKey)
+        KeychainStore.set(phone, for: phoneKey)
+    }
+
+    static func load() -> (name: String, phone: String) {
+        // Fall back to values saved by older app versions, then clear them from UserDefaults.
+        let defaults = UserDefaults.standard
+        let name = KeychainStore.string(for: nameKey) ?? defaults.string(forKey: nameKey) ?? ""
+        let phone = KeychainStore.string(for: phoneKey) ?? defaults.string(forKey: phoneKey) ?? ""
+        defaults.removeObject(forKey: nameKey)
+        defaults.removeObject(forKey: phoneKey)
+        return (name, phone)
+    }
+
+    static func clear() {
+        KeychainStore.remove(nameKey)
+        KeychainStore.remove(phoneKey)
+        UserDefaults.standard.removeObject(forKey: nameKey)
+        UserDefaults.standard.removeObject(forKey: phoneKey)
+    }
 }
 
 private func emptySlotData(for date: Date) -> [String: Any] {
@@ -126,7 +161,10 @@ class ConfessionStore: ObservableObject {
             .order(by: "dateTime")
             .addSnapshotListener { [weak self] snapshot, _ in
                 guard let snapshot else { return }
-                self?.slots = snapshot.documents.compactMap { ConfessionSlot(document: $0) }
+                let slots = snapshot.documents.compactMap { ConfessionSlot(document: $0) }
+                DispatchQueue.main.async {
+                    self?.slots = slots
+                }
             }
     }
 
@@ -134,17 +172,52 @@ class ConfessionStore: ObservableObject {
         listener?.remove()
     }
 
+    /// Books a slot in a transaction so two people can't take the same slot,
+    /// recording the caller's uid so only they can cancel it.
     func book(slot: ConfessionSlot, completion: @escaping (Error?) -> Void) {
-        Firestore.firestore().collection("confession_slots").document(slot.id).updateData([
-            "isBooked": true
-        ], completion: completion)
+        Task {
+            let uid: String
+            do {
+                uid = try await AuthSession.currentUser().uid
+            } catch {
+                await MainActor.run { completion(error) }
+                return
+            }
+            let db = Firestore.firestore()
+            let ref = db.collection("confession_slots").document(slot.id)
+            db.runTransaction({ transaction, errorPointer -> Any? in
+                let snapshot: DocumentSnapshot
+                do {
+                    snapshot = try transaction.getDocument(ref)
+                } catch let error as NSError {
+                    errorPointer?.pointee = error
+                    return nil
+                }
+                if snapshot.get("isBooked") as? Bool == true {
+                    errorPointer?.pointee = NSError(
+                        domain: "Confession", code: 409,
+                        userInfo: [NSLocalizedDescriptionKey: "Sorry, this slot was just taken. Please choose another time."]
+                    )
+                    return nil
+                }
+                transaction.updateData(["isBooked": true, "bookedBy": uid], forDocument: ref)
+                return nil
+            }) { _, error in
+                completion(error)
+            }
+        }
     }
 
     func cancel(slot: ConfessionSlot, completion: @escaping (Error?) -> Void) {
+        guard let uid = Auth.auth().currentUser?.uid else {
+            completion(NSError(domain: "Confession", code: 401,
+                               userInfo: [NSLocalizedDescriptionKey: "Unable to verify your booking."]))
+            return
+        }
         Firestore.firestore().collection("confession_slots").document(slot.id).updateData([
             "isBooked": false,
-            "bookedName": "",
-            "bookedPhone": ""
+            "bookedBy": FieldValue.delete(),
+            "cancelledBy": uid
         ], completion: completion)
     }
 }
@@ -224,21 +297,14 @@ struct ConfessionsView: View {
     }
 
     private func cancelBooking(slot: ConfessionSlot) {
-        let name = UserDefaults.standard.string(forKey: "myBookedName") ?? ""
-        let phone = UserDefaults.standard.string(forKey: "myBookedPhone") ?? ""
-        let dateTime = slot.dateTime
+        let contact = BookerContact.load()
         store.cancel(slot: slot) { error in
             guard error == nil else { return }
             myBookedSlotID = ""
-            UserDefaults.standard.removeObject(forKey: "myBookedName")
-            UserDefaults.standard.removeObject(forKey: "myBookedPhone")
+            BookerContact.clear()
             ConfessionReminder.cancel()
-            sendWorkerPost([
-                "service": "confessionCancellation",
-                "name": name,
-                "phone": phone,
-                "dateTime": fullDateFormatter.string(from: dateTime)
-            ])
+            sendConfessionEmail(service: "confessionCancellation", slot: slot,
+                                name: contact.name, phone: contact.phone)
         }
     }
 }
@@ -443,16 +509,11 @@ private struct BookingSheet: View {
             if let error {
                 errorMessage = error.localizedDescription
             } else {
-                UserDefaults.standard.set(trimmedName, forKey: "myBookedName")
-                UserDefaults.standard.set(trimmedPhone, forKey: "myBookedPhone")
+                BookerContact.save(name: trimmedName, phone: trimmedPhone)
                 onBooked(slot.id)
                 ConfessionReminder.schedule(for: slot.dateTime)
-                sendWorkerPost([
-                    "service": "confessionEmail",
-                    "name": trimmedName,
-                    "phone": trimmedPhone,
-                    "dateTime": fullDateFormatter.string(from: slot.dateTime)
-                ])
+                sendConfessionEmail(service: "confessionEmail", slot: slot,
+                                    name: trimmedName, phone: trimmedPhone)
                 isSuccess = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { dismiss() }
             }
@@ -560,7 +621,8 @@ struct AdminConfessionsView: View {
             .order(by: "dateTime")
             .addSnapshotListener { snapshot, _ in
                 guard let snapshot else { return }
-                slots = snapshot.documents.compactMap { ConfessionSlot(document: $0) }
+                let fetched = snapshot.documents.compactMap { ConfessionSlot(document: $0) }
+                DispatchQueue.main.async { slots = fetched }
             }
     }
 
@@ -580,8 +642,10 @@ struct AdminConfessionsView: View {
                         endMinute:   doc["endMinute"]   as? Int ?? 0
                     )
                 }
-                recurringSchedules = schedules
-                generateSlotsFromRecurring(schedules)
+                DispatchQueue.main.async {
+                    recurringSchedules = schedules
+                    generateSlotsFromRecurring(schedules)
+                }
             }
     }
 

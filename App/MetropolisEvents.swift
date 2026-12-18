@@ -57,7 +57,10 @@ class CampStore: ObservableObject {
             .order(by: "createdAt", descending: false)
             .addSnapshotListener { [weak self] snapshot, _ in
                 guard let snapshot else { return }
-                self?.camps = snapshot.documents.compactMap { Self.parse($0) }
+                let camps = snapshot.documents.compactMap { Self.parse($0) }
+                DispatchQueue.main.async {
+                    self?.camps = camps
+                }
             }
     }
 
@@ -356,7 +359,7 @@ struct EventCard: View {
                 .buttonStyle(.plain)
             }
 
-            if let urlStr = event.registrationURL, let url = URL(string: urlStr) {
+            if let urlStr = event.registrationURL, let url = URL(string: urlStr), url.isSafeExternalLink {
                 Button {
                     pendingURL = url
                 } label: {
@@ -385,7 +388,14 @@ struct EventCard: View {
                 .resizable()
                 .scaledToFit()
                 .clipShape(RoundedRectangle(cornerRadius: 10))
-        } else if let urlStr = event.flyerURL, let url = URL(string: urlStr) {
+        } else if let urlStr = event.flyerURL, urlStr.hasPrefix("data:image") {
+            if let flyer = SafeImage.fromDataURL(urlStr) {
+                Image(uiImage: flyer)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+        } else if let urlStr = event.flyerURL, let url = URL(string: urlStr), url.isSafeExternalLink {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let img):

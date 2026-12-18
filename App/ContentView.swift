@@ -142,18 +142,18 @@ struct GridItemView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 14)
                     .fill(iconColor.opacity(0.13))
-                    .frame(width: 66, height: 66)
+                    .frame(width: 80, height: 80)
                 if isSystemImage {
                     Image(systemName: image)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 30, height: 30)
+                        .frame(width: 38, height: 38)
                         .foregroundColor(iconColor)
                 } else {
                     Image(image)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 44, height: 44)
+                        .frame(width: 58, height: 58)
                 }
             }
 
@@ -166,7 +166,7 @@ struct GridItemView: View {
         .padding(.vertical, 16)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity)
-        .frame(height: 130)
+        .frame(height: 145)
         .background(Color(.secondarySystemGroupedBackground))
         .cornerRadius(16)
         .shadow(color: .black.opacity(0.07), radius: 6, x: 0, y: 2)
@@ -219,19 +219,32 @@ struct ContentView: View {
     @StateObject private var notificationStore = NotificationStore()
     @StateObject private var networkMonitor = NetworkMonitor()
 
+    private var tabs: some View {
+        TabView {
+            ChurchTabView()
+                .environmentObject(notificationStore)
+                .tabItem { Label("Church", systemImage: "building.columns") }
+            MediaTabView()
+                .tabItem { Label("Media", systemImage: "music.note.list") }
+            PersonalTabView()
+                .tabItem { Label("Personal", systemImage: "person.crop.circle") }
+            SettingsTabView()
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+        }
+    }
+
+    @ViewBuilder
+    private var adaptiveTabs: some View {
+        if #available(iOS 27.0, *) {
+            tabs.defaultTabBarPlacement(.sidebar)
+        } else {
+            tabs
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
-            TabView {
-                ChurchTabView()
-                    .environmentObject(notificationStore)
-                    .tabItem { Label("Church", systemImage: "building.columns") }
-                MediaTabView()
-                    .tabItem { Label("Media", systemImage: "music.note.list") }
-                PersonalTabView()
-                    .tabItem { Label("Personal", systemImage: "person.crop.circle") }
-                SettingsTabView()
-                    .tabItem { Label("Settings", systemImage: "gearshape") }
-            }
+            adaptiveTabs
 
             if networkMonitor.isOffline {
                 OfflineBanner()
@@ -252,13 +265,10 @@ private struct ChurchTabView: View {
     @StateObject private var liveService = LiveStreamService()
 
     private var nextEvent: CalendarEvent? {
-        let formatter = ISO8601DateFormatter()
         let now = Date()
         return calendarService.events
             .compactMap { event -> (CalendarEvent, Date)? in
-                guard let dt = event.start.dateTime,
-                      let date = formatter.date(from: dt) ?? ISO8601DateFormatter().date(from: dt)
-                else { return nil }
+                guard let date = event.start.parsedDateTime else { return nil }
                 return (event, date)
             }
             .filter { $0.1 > now }
@@ -308,8 +318,8 @@ private struct ChurchTabView: View {
                             NavigationLink { ChurchCalendar() } label: {
                                 GridItemView(image: "cal", title: "Church Calendar", fontSize: appFontSize, iconColor: .blue)
                             }
-                            NavigationLink { NewComersForm() } label: {
-                                GridItemView(image: "nc", title: "New Members", fontSize: appFontSize, iconColor: .green)
+                            NavigationLink { SundaySchool() } label: {
+                                GridItemView(image: "sds", title: "Sunday School", fontSize: appFontSize, iconColor: .cyan)
                             }
                             NavigationLink { SignalGroup() } label: {
                                 GridItemView(image: "com", title: "Signal Group", fontSize: appFontSize, iconColor: .teal)
@@ -323,8 +333,11 @@ private struct ChurchTabView: View {
                             NavigationLink { ConfessionHubView() } label: {
                                 GridItemView(image: "confession", title: "Confession", fontSize: appFontSize, iconColor: .indigo)
                             }
-                            NavigationLink { SundaySchool() } label: {
-                                GridItemView(image: "sds", title: "Sunday School", fontSize: appFontSize, iconColor: .cyan)
+                            NavigationLink { NewComersForm() } label: {
+                                GridItemView(image: "nc", title: "New Members", fontSize: appFontSize, iconColor: .green)
+                            }
+                            NavigationLink { Newsletters() } label: {
+                                GridItemView(image: "newspaper.fill", title: "Newsletters", fontSize: appFontSize, isSystemImage: true, iconColor: .pink)
                             }
                         }
                         .padding(.bottom, 16)
@@ -472,8 +485,7 @@ private struct UpcomingEventBanner: View {
     }
 
     private func formattedDate(_ eventDate: CalendarEvent.EventDate) -> String {
-        let iso = ISO8601DateFormatter()
-        if let dt = eventDate.dateTime, let date = iso.date(from: dt) {
+        if let date = eventDate.parsedDateTime {
             let f = DateFormatter()
             f.dateFormat = "MMM d, h:mm a"
             return f.string(from: date)

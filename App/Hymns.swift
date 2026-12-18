@@ -20,9 +20,18 @@ struct DriveFolderView: View {
     let folderID: String
     let title: String
     let appFontSize: Double
+    /// Lists files by creation date (newest first) instead of alphabetically.
+    let newestFirst: Bool
 
     @StateObject private var service = DriveService()
     @State private var searchText = ""
+
+    init(folderID: String, title: String, appFontSize: Double, newestFirst: Bool = false) {
+        self.folderID = folderID
+        self.title = title
+        self.appFontSize = appFontSize
+        self.newestFirst = newestFirst
+    }
 
     private var filteredFiles: [DriveFile] {
         if searchText.isEmpty { return service.files }
@@ -51,14 +60,14 @@ struct DriveFolderView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Search")
-        .onAppear { service.fetchFiles(folderID: folderID) }
+        .onAppear { service.fetchFiles(folderID: folderID, newestFirst: newestFirst) }
     }
 
     @ViewBuilder
     private func fileRow(for file: DriveFile) -> some View {
         if file.isFolder {
             NavigationLink(destination:
-                DriveFolderView(folderID: file.id, title: file.name, appFontSize: appFontSize)
+                DriveFolderView(folderID: file.id, title: file.name, appFontSize: appFontSize, newestFirst: newestFirst)
             ) {
                 RowView(file: file, appFontSize: appFontSize)
             }
@@ -198,22 +207,19 @@ class DriveService: ObservableObject {
         }
     }
 
-    func fetchFiles(folderID: String) {
+    func fetchFiles(folderID: String, newestFirst: Bool = false) {
         loadCache(folderID: folderID)
-
-        guard let workerURL = URL(string: "https://api.media-d35.workers.dev/") else { return }
 
         isLoading = true
 
-        var request = URLRequest(url: workerURL)
-        request.httpMethod = "POST"
-
-        let endpoint = "https://www.googleapis.com/drive/v3/files?q=%27\(folderID)%27+in+parents+and+trashed=false&fields=files(id,name,mimeType)&includeItemsFromAllDrives=true&supportsAllDrives=true"
+        var endpoint = "https://www.googleapis.com/drive/v3/files?q=%27\(folderID)%27+in+parents+and+trashed=false&fields=files(id,name,mimeType)&includeItemsFromAllDrives=true&supportsAllDrives=true"
+        if newestFirst {
+            // Let Drive sort by upload date; files are then kept in that order below.
+            endpoint += "&orderBy=createdTime+desc"
+        }
         let body: [String: Any] = ["service": "drive", "endpoint": endpoint]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        URLSession.shared.dataTask(with: request) { data, _, error in
+        WorkerClient.post(body) { data, _, error in
             if error != nil {
                 DispatchQueue.main.async {
                     self.isLoading = false
@@ -230,16 +236,44 @@ class DriveService: ObservableObject {
             }
             DispatchQueue.main.async {
                 if let decoded = try? JSONDecoder().decode(DriveResponse.self, from: data) {
-                    let sorted = decoded.files.sorted { $0.name < $1.name }
+                    let sorted = newestFirst ? Self.sortedNewestFirst(decoded.files) : decoded.files.sorted { $0.name < $1.name }
                     self.files = sorted
                     self.isOffline = false
                     self.saveCache(files: sorted, folderID: folderID)
                 } else {
-                    self.isOffline = self.files.isEmpty ? true : true
+                    self.isOffline = self.files.isEmpty
                 }
                 self.isLoading = false
             }
-        }.resume()
+        }
+    }
+}
+
+// MARK: - Newest-First Sorting
+
+extension DriveService {
+    /// Sorts by the date written in each file name (newest first). Files without a date
+    /// keep Drive's order (upload date, newest first) after the dated ones.
+    static func sortedNewestFirst(_ files: [DriveFile]) -> [DriveFile] {
+        files.enumerated().sorted { a, b in
+            switch (dateInName(a.element.name), dateInName(b.element.name)) {
+            case let (dateA?, dateB?) where dateA != dateB: return dateA > dateB
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return a.offset < b.offset
+            }
+        }
+        .map(\.element)
+    }
+
+    /// Finds a month/day/year date in a file name, e.g. "Newsletter_11_1_26",
+    /// "Newsletter_11.15.26" or "Newsletter_11-8-2026".
+    static func dateInName(_ name: String) -> Date? {
+        guard let match = name.firstMatch(of: /(\d{1,2})[._-](\d{1,2})[._-](\d{4}|\d{2})(?!\d)/),
+              let month = Int(match.1), let day = Int(match.2), var year = Int(match.3),
+              (1...12).contains(month), (1...31).contains(day) else { return nil }
+        if year < 100 { year += 2000 }
+        return Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day))
     }
 }
 

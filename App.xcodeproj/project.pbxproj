@@ -7,12 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		52303A5C2F9C3D9E001B3B4B /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 52303A5B2F9C3D9E001B3B4B /* FirebaseStorage */; };
 		529724F02F781BF100A35EC9 /* YouTubeiOSPlayerHelper in Frameworks */ = {isa = PBXBuildFile; productRef = 529724EF2F781BF100A35EC9 /* YouTubeiOSPlayerHelper */; };
 		529724F32F781C7200A35EC9 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 529724F22F781C7200A35EC9 /* FirebaseAuth */; };
 		529724F52F781C7200A35EC9 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 529724F42F781C7200A35EC9 /* FirebaseCore */; };
 		529724F72F781C7200A35EC9 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 529724F62F781C7200A35EC9 /* FirebaseFirestore */; };
-		529724F92F781C7200A35EC9 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = 529724F82F781C7200A35EC9 /* FirebaseFunctions */; };
 		529724FB2F781C7200A35EC9 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 529724FA2F781C7200A35EC9 /* FirebaseMessaging */; };
 		52C2D0462FB66F3600ACF745 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52C2D0452FB66F3600ACF745 /* WidgetKit.framework */; };
 		52C2D0482FB66F3600ACF745 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52C2D0472FB66F3600ACF745 /* SwiftUI.framework */; };
@@ -121,8 +119,6 @@
 				529724FB2F781C7200A35EC9 /* FirebaseMessaging in Frameworks */,
 				529724F02F781BF100A35EC9 /* YouTubeiOSPlayerHelper in Frameworks */,
 				529724F72F781C7200A35EC9 /* FirebaseFirestore in Frameworks */,
-				529724F92F781C7200A35EC9 /* FirebaseFunctions in Frameworks */,
-				52303A5C2F9C3D9E001B3B4B /* FirebaseStorage in Frameworks */,
 				529724F52F781C7200A35EC9 /* FirebaseCore in Frameworks */,
 				529724F32F781C7200A35EC9 /* FirebaseAuth in Frameworks */,
 			);
@@ -213,9 +209,7 @@
 				529724F22F781C7200A35EC9 /* FirebaseAuth */,
 				529724F42F781C7200A35EC9 /* FirebaseCore */,
 				529724F62F781C7200A35EC9 /* FirebaseFirestore */,
-				529724F82F781C7200A35EC9 /* FirebaseFunctions */,
 				529724FA2F781C7200A35EC9 /* FirebaseMessaging */,
-				52303A5B2F9C3D9E001B3B4B /* FirebaseStorage */,
 			);
 			productName = App;
 			productReference = 526B07562F5B9C3B002AA5EE /* App.app */;
@@ -297,7 +291,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2620;
-				LastUpgradeCheck = 2620;
+				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					526B07552F5B9C3B002AA5EE = {
 						CreatedOnToolsVersion = 26.2;
@@ -480,6 +474,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -536,6 +531,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
 			};
@@ -549,7 +545,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 3YM86R5JH3;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -561,12 +557,12 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = "";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.StJulittaPearland.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -588,7 +584,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 3YM86R5JH3;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -600,12 +596,12 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = "";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 16.6;
+				IPHONEOS_DEPLOYMENT_TARGET = "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5;
+				MARKETING_VERSION = 1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.StJulittaPearland.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -707,7 +703,7 @@
 				CODE_SIGN_ENTITLEMENTS = StJulittaWidgetExtension.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 3YM86R5JH3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = StJulittaWidget/Info.plist;
@@ -719,7 +715,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.StJulittaPearland.app.StJulittaWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -741,7 +737,7 @@
 				CODE_SIGN_ENTITLEMENTS = StJulittaWidgetExtension.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 3YM86R5JH3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = StJulittaWidget/Info.plist;
@@ -753,7 +749,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.4;
+				MARKETING_VERSION = 1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.StJulittaPearland.app.StJulittaWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -837,11 +833,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		52303A5B2F9C3D9E001B3B4B /* FirebaseStorage */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 529724F12F781C7200A35EC9 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseStorage;
-		};
 		529724EF2F781BF100A35EC9 /* YouTubeiOSPlayerHelper */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 529724EE2F781BC800A35EC9 /* XCRemoteSwiftPackageReference "youtube-ios-player-helper" */;
@@ -861,11 +852,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 529724F12F781C7200A35EC9 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseFirestore;
-		};
-		529724F82F781C7200A35EC9 /* FirebaseFunctions */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 529724F12F781C7200A35EC9 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseFunctions;
 		};
 		529724FA2F781C7200A35EC9 /* FirebaseMessaging */ = {
 			isa = XCSwiftPackageProductDependency;

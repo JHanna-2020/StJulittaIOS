@@ -17,3 +17,12 @@ Secrets.xcconfig
 App/Secrets.xcconfig
 # Swift Package Manager
 .build/
+
+# Commit the SwiftPM lockfile so builds use reviewed dependency versions
+!App.xcodeproj/project.xcworkspace/
+App.xcodeproj/project.xcworkspace/*
+!App.xcodeproj/project.xcworkspace/xcshareddata/
+App.xcodeproj/project.xcworkspace/xcshareddata/*
+!App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
+!App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved

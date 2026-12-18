@@ -28,10 +28,9 @@ struct AdminLoginView: View {
         }
         .navigationTitle("Priest/Admin Access")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            if Auth.auth().currentUser != nil {
-                isLoggedIn = true
-            }
+        .task {
+            // Anonymous users (every regular app user) and accounts without the admin claim stay logged out.
+            isLoggedIn = await AuthSession.isAdmin(Auth.auth().currentUser)
         }
     }
 
@@ -116,13 +115,20 @@ struct AdminLoginView: View {
     private func login() {
         errorMessage = ""
         isLoading = true
-        Auth.auth().signIn(withEmail: email, password: password) { _, error in
-            isLoading = false
-            if let error {
+        Task {
+            do {
+                let result = try await Auth.auth().signIn(withEmail: email, password: password)
+                if await AuthSession.isAdmin(result.user) {
+                    isLoggedIn = true
+                } else {
+                    try? Auth.auth().signOut()
+                    errorMessage = "This account doesn't have admin access."
+                }
+            } catch {
                 errorMessage = error.localizedDescription
-            } else {
-                isLoggedIn = true
             }
+            password = ""
+            isLoading = false
         }
     }
 }
@@ -179,7 +185,7 @@ struct AdminNotificationView: View {
                         TextEditor(text: $message)
                             .font(.system(size: fontSize))
                             .frame(minHeight: 120)
-                            .onChange(of: message) { val in
+                            .onChange(of: message) { _, val in
                                 if val.count > maxChars { message = String(val.prefix(maxChars)) }
                             }
                     }
@@ -207,7 +213,7 @@ struct AdminNotificationView: View {
                                 .background(Color(.systemGroupedBackground))
                                 .cornerRadius(8)
                         }
-                        .onChange(of: selectedImageItem) { item in
+                        .onChange(of: selectedImageItem) { _, item in
                             Task {
                                 if let data = try? await item?.loadTransferable(type: Data.self),
                                    let image = UIImage(data: data) {
@@ -373,11 +379,6 @@ struct AdminNotificationView: View {
 
         sendState = .sending
 
-        guard let url = URL(string: "https://api.media-d35.workers.dev") else { return }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
         Task {
             do {
                 guard let user = Auth.auth().currentUser else {
@@ -397,13 +398,11 @@ struct AdminNotificationView: View {
                 }
 
                 let token = try await user.getIDToken()
-                req.httpBody = try JSONSerialization.data(withJSONObject: [
+                WorkerClient.post([
                     "service": "notify",
                     "message": trimmed,
                     "token": token
-                ])
-
-                URLSession.shared.dataTask(with: req) { data, response, error in
+                ]) { data, response, error in
                     DispatchQueue.main.async {
                         if let error {
                             sendState = .failure(error.localizedDescription)
@@ -433,7 +432,7 @@ struct AdminNotificationView: View {
                             sendState = .failure("Failed to send (status \(status))")
                         }
                     }
-                }.resume()
+                }
 
             } catch {
                 DispatchQueue.main.async {
@@ -983,7 +982,7 @@ struct AdminCampView: View {
                     .background(Color(.systemGroupedBackground))
                     .cornerRadius(8)
             }
-            .onChange(of: selectedFlyerItem) { item in
+            .onChange(of: selectedFlyerItem) { _, item in
                 Task {
                     if let data = try? await item?.loadTransferable(type: Data.self),
                        let img = UIImage(data: data) {

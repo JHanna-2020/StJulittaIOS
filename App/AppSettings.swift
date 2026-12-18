@@ -29,7 +29,7 @@ struct AppSettingsView: View {
                     Label("Announcements", systemImage: "bell.badge")
                         .font(.system(size: appFontSize))
                 }
-                .onChange(of: announcementNotificationsEnabled) { enabled in
+                .onChange(of: announcementNotificationsEnabled) { _, enabled in
                     if enabled {
                         Messaging.messaging().subscribe(toTopic: "allUsers") { _ in }
                     } else {
@@ -41,7 +41,7 @@ struct AppSettingsView: View {
                     Label("Prayer & Bible Reminders", systemImage: "alarm")
                         .font(.system(size: appFontSize))
                 }
-                .onChange(of: reminderNotificationsEnabled) { enabled in
+                .onChange(of: reminderNotificationsEnabled) { _, enabled in
                     if enabled {
                         ReminderScheduler.rescheduleAll()
                     } else {

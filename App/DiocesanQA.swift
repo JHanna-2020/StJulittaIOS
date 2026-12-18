@@ -22,8 +22,6 @@ struct QADetail: Identifiable, Decodable {
 
 // MARK: - Service
 
-private let qaWorkerURL = URL(string: "https://api.media-d35.workers.dev")!
-
 @MainActor
 final class QAService: ObservableObject {
     @Published var categories: [QACategory] = []
@@ -91,11 +89,7 @@ final class QAService: ObservableObject {
     }
 
     private func post(_ payload: [String: Any]) async throws -> Data {
-        var req = URLRequest(url: qaWorkerURL)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        let (data, _) = try await URLSession.shared.data(for: req)
+        let (data, _) = try await WorkerClient.post(payload)
         return data
     }
 }
@@ -126,7 +120,7 @@ struct DiocesanQAView: View {
                 searchSubmitted = true
                 Task { await service.search(query: searchText) }
             }
-            .onChange(of: searchText) { newValue in
+            .onChange(of: searchText) { _, newValue in
                 if newValue.isEmpty {
                     searchSubmitted = false
                     service.searchResults = []
