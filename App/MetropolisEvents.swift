@@ -352,7 +352,7 @@ struct EventCard: View {
             if let phone = event.contactPhone {
                 Button {
                     let digits = phone.filter(\.isNumber)
-                    if let url = URL(string: "tel:\(digits)") { UIApplication.shared.open(url) }
+                    if (7...15).contains(digits.count), let url = URL(string: "tel:\(digits)") { UIApplication.shared.open(url) }
                 } label: {
                     infoRow(icon: "phone.fill", label: "Contact", value: phone)
                 }

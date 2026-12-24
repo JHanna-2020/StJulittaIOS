@@ -7,10 +7,15 @@
 //   FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY      Service account for FCM sends
 //   RESEND_API_KEY                         Resend API key
 //
-// Optional:
+// Also required:
 //   FIREBASE_PROJECT_NUMBER   Needed for App Check verification (GCM_SENDER_ID in GoogleService-Info.plist)
-//   APPCHECK_ENFORCE          "true" to reject requests without a valid App Check token
-//   ALLOW_LEGACY_EMAIL        "true" to keep accepting unauthenticated confession emails from old app versions
+//
+// Optional:
+//   APPCHECK_ENFORCE          App Check is enforced by default once FIREBASE_PROJECT_NUMBER is set;
+//                             set to "false" only as a temporary escape hatch
+//   ALLOW_LEGACY_EMAIL        "true" to accept unauthenticated confession emails from very old app versions
+//                             (off by default — leave it off)
+//   NEWCOMER_WEBHOOK_URL      Google Apps Script web-app URL that stores new member forms (keep secret)
 //   BOOKING_EMAIL_TO          Recipient of new-booking emails
 //   CANCELLATION_EMAIL_TO     Recipient of cancellation emails
 //   EMAIL_FROM                Sender address (verify your domain in Resend first)
@@ -34,8 +39,6 @@ const PROXY_RULES = {
   },
 };
 
-const DEFAULT_BOOKING_EMAIL_TO = "hannagonjohn@gmail.com";
-const DEFAULT_CANCELLATION_EMAIL_TO = "frbarnabasmelek@gmail.com";
 const DEFAULT_EMAIL_FROM = "St. Julitta App <onboarding@resend.dev>";
 const CHURCH_TIME_ZONE = "America/Chicago";
 const MAX_ANNOUNCEMENT_LENGTH = 300;
@@ -50,19 +53,28 @@ export default {
         return new Response("Method not allowed", { status: 405 });
       }
 
-      // App Check: verify when present; require when enforcement is switched on.
-      const appCheckToken = request.headers.get("X-Firebase-AppCheck");
-      const appCheckValid = appCheckToken ? await verifyAppCheckToken(appCheckToken, env) : false;
-      if (env.APPCHECK_ENFORCE === "true" && !appCheckValid) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-
       let body;
       try {
         body = await request.json();
       } catch {
         return new Response("Bad request", { status: 400 });
       }
+
+      // 📅 WIDGET EVENTS — public, read-only, edge-cached. The home-screen widget can't produce an
+      // App Check token, so this one service is exempt. It only returns upcoming event titles,
+      // times and locations (already public on the church's calendar) and never touches user data.
+      if (body?.service === "widgetEvents") {
+        return await handleWidgetEvents(env);
+      }
+
+      // App Check: required by default whenever the project number is configured.
+      const appCheckToken = request.headers.get("X-Firebase-AppCheck");
+      const appCheckValid = appCheckToken ? await verifyAppCheckToken(appCheckToken, env) : false;
+      const enforceAppCheck = env.APPCHECK_ENFORCE !== "false" && !!env.FIREBASE_PROJECT_NUMBER;
+      if (enforceAppCheck && !appCheckValid) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+
       const { service, endpoint, message } = body ?? {};
 
       // 🔔 SEND NOTIFICATION (admins only)
@@ -111,6 +123,11 @@ export default {
       // 📧 CONFESSION BOOKING / CANCELLATION EMAILS
       if (service === "confessionEmail" || service === "confessionCancellation") {
         return await handleConfessionEmail(service, body, env);
+      }
+
+      // 📝 NEW MEMBER FORM — validated here, then forwarded to the private Apps Script webhook
+      if (service === "newcomer") {
+        return await handleNewcomer(body, request, env);
       }
 
       // ⛪ DIOCESE Q&A — Categories
@@ -313,6 +330,93 @@ function buildProxyURL(service, endpoint, env) {
   return url;
 }
 
+// MARK: - Widget events
+
+async function handleWidgetEvents(env) {
+  const cache = caches.default;
+  const cacheKey = new Request("https://cache.internal/widgetEvents");
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const url = new URL(`${GOOGLE_ORIGIN}/calendar/v3/calendars/admin%40stjulittapearland.org/events`);
+  url.searchParams.set("singleEvents", "true");
+  url.searchParams.set("orderBy", "startTime");
+  url.searchParams.set("timeMin", new Date().toISOString());
+  url.searchParams.set("maxResults", "10");
+  url.searchParams.set("fields", "items(summary,location,start)");
+  url.searchParams.set("key", env.CALENDAR_KEY);
+
+  const res = await fetch(url.toString());
+  if (!res.ok) return new Response("Upstream error", { status: 502 });
+  const data = await res.json();
+  const events = (data.items ?? [])
+    .filter((e) => e.start?.dateTime)
+    .map((e) => ({
+      summary: clip(e.summary || "Church Event", 120),
+      location: e.location ? clip(e.location, 120) : null,
+      start: e.start.dateTime,
+    }));
+
+  const response = new Response(JSON.stringify({ events }), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "max-age=600" },
+  });
+  await cache.put(cacheKey, response.clone());
+  return response;
+}
+
+// MARK: - New member form
+
+async function handleNewcomer(body, request, env) {
+  if (!env.NEWCOMER_WEBHOOK_URL) {
+    console.error("Missing NEWCOMER_WEBHOOK_URL secret");
+    return new Response("Form service not configured", { status: 500 });
+  }
+
+  // At most 5 submissions per client per hour (best-effort, per Cloudflare location).
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const cache = caches.default;
+  const limitKey = new Request(`https://cache.internal/newcomer-rate/${encodeURIComponent(ip)}`);
+  const hit = await cache.match(limitKey);
+  const count = hit ? parseInt(await hit.text(), 10) || 0 : 0;
+  if (count >= 5) return new Response("Too many requests", { status: 429 });
+  await cache.put(
+    limitKey,
+    new Response(String(count + 1), { headers: { "Cache-Control": "max-age=3600" } })
+  );
+
+  const form = body.form;
+  if (!form || typeof form !== "object" || !clip(form.name, 100).trim()) {
+    return new Response("Bad request", { status: 400 });
+  }
+  const family = Array.isArray(form.family) ? form.family.slice(0, 15) : [];
+  const payload = {
+    name: clip(form.name, 100),
+    address: clip(form.address, 200),
+    phone: clip(form.phone, 30),
+    email: clip(form.email, 120),
+    gender: clip(form.gender, 20),
+    family: family.map((m) => ({
+      name: clip(m?.name, 100),
+      age: clip(m?.age, 10),
+      role: clip(m?.role, 40),
+      email: clip(m?.email, 120),
+      phone: clip(m?.phone, 30),
+    })),
+  };
+
+  const res = await fetch(env.NEWCOMER_WEBHOOK_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    redirect: "follow",
+  });
+  if (!res.ok) {
+    console.error("Newcomer webhook failed", res.status);
+    return new Response("Failed to submit", { status: 502 });
+  }
+  return jsonResponse({ ok: true });
+}
+
 // MARK: - Confession emails
 
 async function handleConfessionEmail(service, body, env) {
@@ -362,6 +466,12 @@ async function handleConfessionEmail(service, body, env) {
        </ul>
        <p>The slot is now available for someone else to book.</p>`;
 
+  const recipient = isBooking ? env.BOOKING_EMAIL_TO : env.CANCELLATION_EMAIL_TO;
+  if (!recipient) {
+    console.error("Missing BOOKING_EMAIL_TO / CANCELLATION_EMAIL_TO secret");
+    return new Response("Email service not configured", { status: 500 });
+  }
+
   const emailRes = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -370,9 +480,7 @@ async function handleConfessionEmail(service, body, env) {
     },
     body: JSON.stringify({
       from: env.EMAIL_FROM || DEFAULT_EMAIL_FROM,
-      to: isBooking
-        ? env.BOOKING_EMAIL_TO || DEFAULT_BOOKING_EMAIL_TO
-        : env.CANCELLATION_EMAIL_TO || DEFAULT_CANCELLATION_EMAIL_TO,
+      to: recipient,
       subject: isBooking ? "New Confession Booking" : "Confession Booking Cancelled",
       html,
     }),
