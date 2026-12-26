@@ -403,10 +403,9 @@ private struct ThankYouOverlay: View {
 
 // MARK: - Network
 
-/// Posts the form and returns whether the webhook accepted it.
+/// Posts the form through the worker (which validates, rate-limits and forwards it)
+/// and returns whether it was accepted.
 private func submitForm(_ form: NewcomerFormData) async -> Bool {
-    guard let url = URL(string: "https://script.google.com/macros/s/AKfycbzbgVlopa6--O5DQ7ihuVXDDJrGFW8qv3XCliHqBTLh07r9a003aX83UWh8198ItPgf6Q/exec") else { return false }
-
     let familyData = form.familyMembers
         .filter { !$0.name.isEmpty }
         .map { ["name": $0.name, "age": $0.age, "role": $0.role, "email": $0.email, "phone": $0.phone] }
@@ -420,14 +419,7 @@ private func submitForm(_ form: NewcomerFormData) async -> Bool {
         "family": familyData
     ]
 
-    guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return false }
-
-    var request = URLRequest(url: url)
-    request.httpMethod = "POST"
-    request.httpBody = body
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-    guard let (_, response) = try? await URLSession.shared.data(for: request),
+    guard let (_, response) = try? await WorkerClient.post(["service": "newcomer", "form": payload]),
           let status = (response as? HTTPURLResponse)?.statusCode else { return false }
     return (200..<300).contains(status)
 }

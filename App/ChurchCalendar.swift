@@ -2,10 +2,17 @@ import SwiftUI
 import Combine
 import WidgetKit
 
+// Creating an ISO8601DateFormatter is expensive, and the calendar parses hundreds of dates per
+// render, so the formatters are created once and reused.
+private let fractionalISOFormatter: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+}()
+private let plainISOFormatter = ISO8601DateFormatter()
+
 private func parseEventDateTime(_ dateTime: String) -> Date? {
-    let fractional = ISO8601DateFormatter()
-    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return fractional.date(from: dateTime) ?? ISO8601DateFormatter().date(from: dateTime)
+    fractionalISOFormatter.date(from: dateTime) ?? plainISOFormatter.date(from: dateTime)
 }
 
 // Mirrors WidgetEvent in the widget extension — must stay in sync
@@ -23,6 +30,7 @@ struct ChurchCalendar: View {
     @State private var selectedEvent: CalendarEvent?
     @State private var currentMonth = Date()
     @AppStorage("appFontSize") var appFontSize: Double = 16
+    @Environment(\.scenePhase) private var scenePhase
 
     init(initialEvent: CalendarEvent? = nil) {
         _selectedEvent = State(initialValue: initialEvent)
@@ -52,7 +60,22 @@ struct ChurchCalendar: View {
             }
         }
         .padding(.horizontal)
-        .onAppear { service.fetchEvents() }
+        // Show cached events immediately, then keep re-checking Google Calendar while the screen is
+        // open so new or edited events appear without an app update. The task is cancelled
+        // automatically when the screen closes.
+        .task {
+            service.loadCache()
+            while !Task.isCancelled {
+                await service.refresh()
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
+        // Coming back from the background (or the lock screen) refreshes right away.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await service.refresh() } }
+        }
+        // Pull down to refresh by hand.
+        .refreshable { await service.refresh() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -252,6 +275,7 @@ struct CalendarGridView: View {
     var body: some View {
         let days = generateDaysInMonth()
         let leadingOffset = firstWeekdayOfMonth()
+        let eventsByDay = groupedEvents()
 
         VStack {
             MonthHeaderView(
@@ -277,7 +301,7 @@ struct CalendarGridView: View {
                 ForEach(days, id: \.self) { date in
                     CalendarDayCell(
                         date: date,
-                        events: eventsForDate(date),
+                        events: eventsByDay[Calendar.current.startOfDay(for: date)] ?? [],
                         fontSize: fontScale,
                         appFontSize: appFontSize,
                         onTap: { selectedEvent = $0 }
@@ -305,12 +329,19 @@ struct CalendarGridView: View {
         }
     }
 
-    func eventsForDate(_ date: Date) -> [CalendarEvent] {
-        return events.filter {
-            guard let dateTime = $0.start.dateTime,
-                  let eventDate = parseEventDateTime(dateTime) else { return false }
-            return Calendar.current.isDate(eventDate, inSameDayAs: date)
+    /// Events for the displayed month only, keyed by day, so each render parses a month's worth
+    /// of dates once instead of re-scanning every event for every day cell.
+    func groupedEvents() -> [Date: [CalendarEvent]] {
+        let calendar = Calendar.current
+        var result: [Date: [CalendarEvent]] = [:]
+        for event in events {
+            guard let dateTime = event.start.dateTime,
+                  let date = parseEventDateTime(dateTime),
+                  calendar.isDate(date, equalTo: currentMonth, toGranularity: .month),
+                  calendar.isDate(date, equalTo: currentMonth, toGranularity: .year) else { continue }
+            result[calendar.startOfDay(for: date), default: []].append(event)
         }
+        return result
     }
 
     func changeMonth(by value: Int) {
@@ -368,7 +399,8 @@ func addToGoogleCalendar() {
 
 struct CalendarEvent: Identifiable, Codable {
     let rawID: String?
-    var id: String { rawID ?? UUID().uuidString }
+    // Stable fallback so a missing Google ID doesn't change on every access.
+    var id: String { rawID ?? "\(start.dateTime ?? start.date ?? "")|\(summary ?? "")" }
     let summary: String?
     let description: String?
     let location: String?
@@ -393,6 +425,7 @@ struct CalendarEvent: Identifiable, Codable {
 
 struct GoogleResponse: Decodable {
     let items: [CalendarEvent]
+    let nextPageToken: String?
 }
 
 class CalendarService: ObservableObject {
@@ -402,40 +435,77 @@ class CalendarService: ObservableObject {
     private let calendarID = "admin@stjulittapearland.org"
     private let cacheKey = "cached_calendar_events"
 
+    private var isLoading = false
+
+    /// Loads the last saved events so the screen isn't empty while the network request runs.
+    func loadCache() {
+        guard events.isEmpty,
+              let data = UserDefaults.standard.data(forKey: cacheKey),
+              let cached = try? JSONDecoder().decode([CalendarEvent].self, from: data) else { return }
+        events = cached
+    }
+
+    /// Kept for other screens (e.g. the home tile) that start a refresh without awaiting it.
     func fetchEvents() {
-        if let cachedData = UserDefaults.standard.data(forKey: cacheKey),
-           let cachedEvents = try? JSONDecoder().decode([CalendarEvent].self, from: cachedData) {
-            DispatchQueue.main.async { self.events = cachedEvents }
+        loadCache()
+        Task { await refresh() }
+    }
+
+    /// Fetches the latest events. Ignored if a fetch is already running.
+    @MainActor
+    func refresh() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        await loadAllEvents()
+    }
+
+    /// Google returns at most 250 events per page, ordered by start time from the oldest event.
+    /// Without paging, a calendar with years of (recurring) history fills the first page with past
+    /// events and nothing after it ever reaches the app. So we follow `nextPageToken` until done.
+    private func loadAllEvents() async {
+        let encodedCalendarID = calendarID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? calendarID
+        // Recurring events with no end date expand out to 2054 (thousands of rows), so cap how far ahead we look.
+        let horizon = Calendar.current.date(byAdding: .year, value: 2, to: Date()) ?? Date()
+        let timeMax = ISO8601DateFormatter().string(from: horizon)
+        let baseEndpoint = "https://www.googleapis.com/calendar/v3/calendars/\(encodedCalendarID)/events?singleEvents=true&orderBy=startTime&maxResults=2500&fields=nextPageToken,items(id,summary,description,location,start,end)&timeMax=\(timeMax)"
+
+        var all: [CalendarEvent] = []
+        var pageToken: String?
+        let maxPages = 20 // safety cap against runaway pagination
+
+        do {
+            for _ in 0..<maxPages {
+                var endpoint = baseEndpoint
+                if let token = pageToken,
+                   let encoded = token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                    endpoint += "&pageToken=\(encoded)"
+                }
+                let (data, response) = try await WorkerClient.post(["service": "calendar", "endpoint": endpoint])
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                let page = try JSONDecoder().decode(GoogleResponse.self, from: data)
+                all.append(contentsOf: page.items)
+                // Show events as soon as the first page arrives instead of waiting for every page.
+                let soFar = all
+                await MainActor.run { self.events = soFar; self.isOffline = false }
+                guard let next = page.nextPageToken, !next.isEmpty else { break }
+                pageToken = next
+            }
+        } catch {
+            #if DEBUG
+            print("Calendar fetch error:", error)
+            #endif
+            await MainActor.run { self.isOffline = true }
+            return
         }
 
-        let encodedCalendarID = calendarID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? calendarID
-        let endpoint = "https://www.googleapis.com/calendar/v3/calendars/\(encodedCalendarID)/events?singleEvents=true&orderBy=startTime"
-
-        WorkerClient.post(["service": "calendar", "endpoint": endpoint]) { data, _, error in
-            if error != nil {
-                DispatchQueue.main.async { self.isOffline = true }
-                return
+        await MainActor.run {
+            self.events = all
+            self.isOffline = false
+            if let encoded = try? JSONEncoder().encode(all) {
+                UserDefaults.standard.set(encoded, forKey: self.cacheKey)
             }
-            guard let data = data else {
-                DispatchQueue.main.async { self.isOffline = true }
-                return
-            }
-            DispatchQueue.main.async {
-                do {
-                    let result = try JSONDecoder().decode(GoogleResponse.self, from: data)
-                    self.events = result.items
-                    self.isOffline = false
-                    if let encoded = try? JSONEncoder().encode(result.items) {
-                        UserDefaults.standard.set(encoded, forKey: self.cacheKey)
-                    }
-                    self.saveNextEventToWidget(from: result.items)
-                } catch {
-                    self.isOffline = true
-                    #if DEBUG
-                    print("Decoding error:", error)
-                    #endif
-                }
-            }
+            self.saveNextEventToWidget(from: all)
         }
     }
 

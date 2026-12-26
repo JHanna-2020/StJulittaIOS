@@ -13,7 +13,13 @@ struct Donation: View {
         ScrollView {
             VStack(spacing: 25) {
 
-               
+                Image("donationFlyer")
+                    .resizable()
+                    .scaledToFit()
+                    .cornerRadius(16)
+                    .shadow(color: .black.opacity(0.15), radius: 6, x: 0, y: 3)
+                    .padding(.horizontal)
+                    .accessibilityLabel("Support Our Church. Ways to give: Chase Zelle QR code, Prosperity Zelle by email, or mail a check. Donation boxes are also available at the church any Sunday.")
 
                 Text("Give easily using Zelle or by mailing a check.")
                     .font(.system(size: appFontSize))
@@ -74,7 +80,7 @@ struct Donation: View {
 
                 Spacer()
             }
-            .padding(.top, 50)
+            .padding(.top, 20)
         }
         .toolbar {
             ToolbarItem(placement: .principal) {

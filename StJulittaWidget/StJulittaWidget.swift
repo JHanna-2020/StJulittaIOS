@@ -27,16 +27,80 @@ struct UpcomingEventProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (UpcomingEventEntry) -> Void) {
-        completion(loadEntry())
+        completion(loadCachedEntry())
     }
 
+    /// The widget fetches the calendar itself, so it stays current even if the app is never opened.
+    /// The timeline has one entry per upcoming event, so the widget moves on to the next event by
+    /// itself as each one starts. It also asks iOS to reload in 30 minutes to pick up calendar edits.
     func getTimeline(in context: Context, completion: @escaping (Timeline<UpcomingEventEntry>) -> Void) {
-        let entry = loadEntry()
-        let refresh = Calendar.current.date(byAdding: .hour, value: 1, to: .now) ?? .now
-        completion(Timeline(entries: [entry], policy: .after(refresh)))
+        Task {
+            let refresh = Date().addingTimeInterval(30 * 60)
+            guard let upcoming = await fetchUpcoming(), !upcoming.isEmpty else {
+                completion(Timeline(entries: [loadCachedEntry()], policy: .after(refresh)))
+                return
+            }
+
+            // Cache the next event for snapshots / offline use.
+            if let first = upcoming.first, let data = try? JSONEncoder().encode(widgetEvent(from: first)) {
+                UserDefaults(suiteName: appGroupSuite)?.set(data, forKey: widgetEventKey)
+            }
+
+            // Entry i is shown from the moment event i-1 begins until event i begins.
+            var entries = [UpcomingEventEntry(date: .now, event: widgetEvent(from: upcoming[0]))]
+            for index in 1..<max(upcoming.count, 1) {
+                entries.append(UpcomingEventEntry(date: upcoming[index - 1].start, event: widgetEvent(from: upcoming[index])))
+            }
+            // After the last fetched event starts, show the empty state until the next reload.
+            if let last = upcoming.last {
+                entries.append(UpcomingEventEntry(date: last.start, event: nil))
+            }
+            completion(Timeline(entries: entries, policy: .after(refresh)))
+        }
     }
 
-    private func loadEntry() -> UpcomingEventEntry {
+    private struct RemoteEvent {
+        let summary: String
+        let location: String?
+        let start: Date
+    }
+
+    private struct WorkerResponse: Decodable {
+        struct Item: Decodable { let summary: String; let location: String?; let start: String }
+        let events: [Item]
+    }
+
+    private func fetchUpcoming() async -> [RemoteEvent]? {
+        guard let url = URL(string: "https://api.media-d35.workers.dev/") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["service": "widgetEvents"])
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let decoded = try? JSONDecoder().decode(WorkerResponse.self, from: data) else { return nil }
+
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        let now = Date()
+        return decoded.events.compactMap { item in
+            guard let date = fractional.date(from: item.start) ?? plain.date(from: item.start),
+                  date > now else { return nil }
+            return RemoteEvent(summary: item.summary, location: item.location, start: date)
+        }
+        .sorted { $0.start < $1.start }
+    }
+
+    private func widgetEvent(from event: RemoteEvent) -> WidgetEvent {
+        let display = DateFormatter()
+        display.dateStyle = .medium
+        display.timeStyle = .short
+        return WidgetEvent(summary: event.summary, dateString: display.string(from: event.start), location: event.location)
+    }
+
+    private func loadCachedEntry() -> UpcomingEventEntry {
         var event: WidgetEvent?
         if let data = UserDefaults(suiteName: appGroupSuite)?.data(forKey: widgetEventKey),
            let decoded = try? JSONDecoder().decode(WidgetEvent.self, from: data) {
