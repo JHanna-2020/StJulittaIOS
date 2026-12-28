@@ -40,11 +40,14 @@ struct DriveFolderView: View {
             if service.isLoading {
                 ProgressView("Loading…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if service.isOffline && service.files.isEmpty {
+                LoadFailedView(message: "These files couldn't be loaded.", fontSize: appFontSize, retry: load)
             } else if filteredFiles.isEmpty {
                 emptyState
             } else {
                 ScrollView {
                     LazyVStack(spacing: 10) {
+                        if service.isOffline { SavedInformationLine(fontSize: appFontSize) }
                         ForEach(filteredFiles) { file in
                             fileRow(for: file)
                         }
@@ -57,7 +60,11 @@ struct DriveFolderView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Search")
-        .onAppear { service.fetchFiles(folderID: folderID, newestFirst: newestFirst) }
+        .onAppear(perform: load)
+    }
+
+    private func load() {
+        service.fetchFiles(folderID: folderID, newestFirst: newestFirst)
     }
 
     @ViewBuilder

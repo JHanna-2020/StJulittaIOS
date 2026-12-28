@@ -28,6 +28,43 @@ final class RegressionTests: XCTestCase {
             ["eveningPrayer_3", "oldBibleReading"])
     }
 
+    // The launch cleanup would otherwise delete event reminders every time the app opens.
+    func testRepairKeepsEventReminders() {
+        XCTAssertEqual(ReminderScheduler.idsToClear(["noonPrayer_1", "eventReminder_abc"]), ["noonPrayer_1"])
+    }
+
+    func testEventRemindersFollowTheCalendar() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func at(_ hours: Double) -> Date { now.addingTimeInterval(hours * 3600) }
+        func event(_ id: String, _ start: Date) -> CalendarEvent {
+            CalendarEvent(rawID: id, summary: id, description: nil, location: nil,
+                          start: .init(dateTime: ISO8601DateFormatter().string(from: start), date: nil), end: nil)
+        }
+        let saved = [
+            EventReminder.Saved(id: "same", start: at(48), minutes: 60),
+            EventReminder.Saved(id: "moved", start: at(48), minutes: 1440),
+            EventReminder.Saved(id: "movedClose", start: at(48), minutes: 1440),
+            EventReminder.Saved(id: "movedToPast", start: at(48), minutes: 60),
+            EventReminder.Saved(id: "deleted", start: at(48), minutes: 60),
+        ]
+        let events = [event("same", at(48)), event("moved", at(72)), event("movedClose", at(5)), event("movedToPast", at(-1))]
+        XCTAssertEqual(EventReminder.changes(saved: saved, events: events, now: now), [
+            .move(eventID: "moved", minutes: 1440),
+            .move(eventID: "movedClose", minutes: 120),
+            .remove(eventID: "movedToPast"),
+            .remove(eventID: "deleted"),
+        ])
+        XCTAssertEqual(EventReminder.available(for: at(1.5), now: now), [30, 60])
+    }
+
+    // A space after a pasted link used to be saved as part of the playlist ID.
+    func testPlaylistIDFromLink() {
+        XCTAssertEqual(AdminPlaylistView.playlistID(from: " https://www.youtube.com/playlist?list=PLabc \n"), "PLabc")
+        XCTAssertEqual(AdminPlaylistView.playlistID(from: "https://www.youtube.com/watch?v=1&list=PLabc"), "PLabc")
+        XCTAssertNil(AdminPlaylistView.playlistID(from: "https://www.youtube.com/playlist?list="))
+        XCTAssertNil(AdminPlaylistView.playlistID(from: "https://www.youtube.com/watch?v=1"))
+    }
+
     // Needs notifications allowed for the app on the simulator; skipped otherwise.
     // Midnight reminders left by older versions used to keep firing next to the real ones.
     func testRepairRemovesLeftoverMidnightReminders() async throws {

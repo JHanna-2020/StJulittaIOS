@@ -42,13 +42,22 @@ struct ChurchCalendar: View {
             VStack {
                 AddCalendarButton(appFontSize: appFontSize)
 
+                if service.isOffline && !service.events.isEmpty {
+                    SavedInformationLine(fontSize: appFontSize)
+                }
+
                 Picker("", selection: $selectedTab) {
                     Text("Calendar").tag(0)
                     Text("List").tag(1)
                 }
                 .pickerStyle(.segmented)
 
-                if selectedTab == 0 {
+                if service.isOffline && service.events.isEmpty {
+                    LoadFailedView(message: "The calendar couldn't be loaded.", fontSize: appFontSize) {
+                        Task { await service.refresh() }
+                    }
+                    .padding(.top, 60)
+                } else if selectedTab == 0 {
                     CalendarGridView(events: service.events)
                 } else {
                     ListViewSection(
@@ -473,6 +482,7 @@ class CalendarService: ObservableObject {
 
         var all: [CalendarEvent] = []
         var pageToken: String?
+        var isComplete = false
         let maxPages = 20 // safety cap against runaway pagination
 
         do {
@@ -489,10 +499,15 @@ class CalendarService: ObservableObject {
                 // Show events as soon as the first page arrives instead of waiting for every page.
                 let soFar = all
                 await MainActor.run { self.events = soFar; self.isOffline = false }
-                guard let next = page.nextPageToken, !next.isEmpty else { break }
+                guard let next = page.nextPageToken, !next.isEmpty else {
+                    isComplete = true
+                    break
+                }
                 pageToken = next
             }
         } catch {
+            // Closing the screen cancels the request; that isn't a failure to report.
+            if Task.isCancelled { return }
             #if DEBUG
             print("Calendar fetch error:", error)
             #endif
@@ -508,6 +523,7 @@ class CalendarService: ObservableObject {
             }
             self.saveNextEventToWidget(from: all)
         }
+        if isComplete && !all.isEmpty { await EventReminder.reconcile(with: all) }
     }
 
     private func saveNextEventToWidget(from events: [CalendarEvent]) {
@@ -546,7 +562,10 @@ class CalendarService: ObservableObject {
 struct EventDetailView: View {
     let event: CalendarEvent
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @AppStorage("appFontSize") var appFontSize: Double = 16
+    @State private var reminderMinutes: Int?
+    @State private var showReminderFailed = false
 
     var body: some View {
         VStack {
@@ -571,6 +590,8 @@ struct EventDetailView: View {
                     .font(.system(size: appFontSize, weight: .semibold))
                     .foregroundColor(.gray)
 
+                    reminderMenu
+
                     if let location = event.location {
                         SectionBlock(title: "Location", text: location, size: appFontSize)
                     }
@@ -582,6 +603,50 @@ struct EventDetailView: View {
                     Spacer()
                 }
                 .padding()
+            }
+        }
+        .task {
+            reminderMinutes = await EventReminder.saved().first { $0.id == event.id }?.minutes
+        }
+        .alert("Reminder Not Set", isPresented: $showReminderFailed) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Allow notifications for this app in Settings, then try again.")
+        }
+    }
+
+    /// Hidden for all-day events and once it's too late for any reminder.
+    @ViewBuilder
+    private var reminderMenu: some View {
+        let available = event.start.parsedDateTime.map { EventReminder.available(for: $0) } ?? []
+        if !available.isEmpty || reminderMinutes != nil {
+            Menu {
+                ForEach(available, id: \.self) { minutes in
+                    Button(EventReminder.label(for: minutes)) { setReminder(minutes) }
+                }
+                if reminderMinutes != nil {
+                    Button("Remove Reminder", role: .destructive) {
+                        EventReminder.cancel(eventID: event.id)
+                        reminderMinutes = nil
+                    }
+                }
+            } label: {
+                Label(reminderMinutes.map { "Reminder: \(EventReminder.label(for: $0))" } ?? "Remind Me",
+                      systemImage: reminderMinutes == nil ? "bell" : "bell.fill")
+                    .font(.system(size: appFontSize, weight: .semibold))
+            }
+        }
+    }
+
+    private func setReminder(_ minutes: Int) {
+        Task {
+            if await EventReminder.schedule(event, minutes: minutes) {
+                reminderMinutes = minutes
+            } else {
+                showReminderFailed = true
             }
         }
     }

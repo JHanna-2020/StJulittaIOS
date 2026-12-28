@@ -1,5 +1,14 @@
 # St. Julitta iOS App — Update History
 
+## Event Reminders & Clearer Errors
+**Unreleased**
+- Church events have a **Remind Me** menu (30 minutes, 1 hour, 2 hours or 1 day before); reminders follow the event if it is moved and are removed if it is cancelled, whenever the app loads the calendar
+- Tapping an announcement notification opens Announcements
+- Recordings, Hymns, Newsletters and the calendar say when something couldn't be loaded and offer **Try Again**, instead of looking empty
+- Admin: a space around a pasted playlist link no longer creates an empty playlist
+
+---
+
 ## Bug Fixes & Reliability
 **Unreleased**
 - Recordings: playlists now load past the first 50 videos, and search covers the whole playlist

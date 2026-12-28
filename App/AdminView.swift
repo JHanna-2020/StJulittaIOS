@@ -676,7 +676,7 @@ struct AdminPlaylistView: View {
 
     private func addPlaylist() {
         errorMessage = ""
-        guard let playlistId = extractPlaylistId(from: urlString) else {
+        guard let playlistId = Self.playlistID(from: urlString) else {
             errorMessage = "Could not find a playlist ID in that URL."
             return
         }
@@ -688,11 +688,10 @@ struct AdminPlaylistView: View {
         imageURLString = ""
     }
 
-    private func extractPlaylistId(from urlString: String) -> String? {
-        guard let url = URL(string: urlString),
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let listItem = components.queryItems?.first(where: { $0.name == "list" }) else { return nil }
-        return listItem.value
+    static func playlistID(from link: String) -> String? {
+        let id = URLComponents(string: link.trimmingCharacters(in: .whitespacesAndNewlines))?
+            .queryItems?.first { $0.name == "list" }?.value
+        return id?.isEmpty == false ? id : nil
     }
 }
 
