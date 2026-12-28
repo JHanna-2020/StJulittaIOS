@@ -5,6 +5,7 @@
 - Recordings: playlists now load past the first 50 videos, and search covers the whole playlist
 - Sermon MP3 downloads save correctly, and a failed download can be retried
 - Hymns, newsletters and sermon audio folders with more than 100 files are no longer cut off
+- The Sermons playlist picture is built into the app, so it always loads
 - Newsletters are always listed as `Newsletter_mm.dd.yy`, and a typo in the date no longer puts one last
 - Turning reminders off and on no longer moves them to midnight, and leftover midnight reminders are cleared when the app opens
 - Finished audio tracks start from the beginning next time; the play button follows interruptions such as phone calls

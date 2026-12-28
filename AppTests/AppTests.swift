@@ -94,6 +94,13 @@ final class RegressionTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(DriveResponse.self, from: json).nextPageToken, "abc")
     }
 
+    func testPlaylistsHaveBuiltInPictures() {
+        for playlist in PlaylistLibrary.sermonPlaylists + [YouTubePlaylist(title: "Sermons", playlistId: "x")] {
+            XCTAssertNotNil(playlist.bundledImageName, playlist.title)
+        }
+        XCTAssertNil(YouTubePlaylist(title: "Something new", playlistId: "x").bundledImageName)
+    }
+
     func testNewsletterNamesAreTidied() {
         let expected = [
             "Newsletter_12._27.26.pdf": "Newsletter_12.27.26",

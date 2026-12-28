@@ -71,25 +71,26 @@ struct Recordings: View {
                         )
                     } label: {
                         VStack {
-                            if let imageURL = playlist.imageURL, let url = URL(string: imageURL) {
-                                AsyncImage(url: url) { image in
-                                    image.resizable().scaledToFit()
-                                } placeholder: {
-                                    ProgressView()
-                                }
-                                .frame(width: 100, height: 100)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            } else if UIImage(named: playlist.title) != nil {
-                                Image(playlist.title)
+                            // Built-in pictures come first: they always load, even offline.
+                            if let name = playlist.bundledImageName {
+                                Image(name)
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 100)
+                            } else if let imageURL = playlist.imageURL, let url = URL(string: imageURL) {
+                                AsyncImage(url: url) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().scaledToFit()
+                                    } else if phase.error != nil {
+                                        playIcon
+                                    } else {
+                                        ProgressView()
+                                    }
+                                }
+                                .frame(width: 100, height: 100)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
                             } else {
-                                Image(systemName: "play.rectangle.fill")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 100, height: 70)
-                                    .foregroundColor(.red)
+                                playIcon
                             }
 
                             Text(playlist.title)
@@ -108,5 +109,13 @@ struct Recordings: View {
         }
         .navigationTitle("Recordings")
         .onAppear { store.load() }
+    }
+
+    private var playIcon: some View {
+        Image(systemName: "play.rectangle.fill")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 100, height: 70)
+            .foregroundColor(.red)
     }
 }
