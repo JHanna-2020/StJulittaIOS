@@ -7,9 +7,13 @@ import UserNotifications
 // MARK: - Confession Reminder
 
 private enum ConfessionReminder {
-    static let identifier = "confessionReminder"
+    /// Used by versions that kept a single reminder for all bookings.
+    private static let legacyIdentifier = "confessionReminder"
 
-    static func schedule(for date: Date) {
+    private static func identifier(for slotID: String) -> String { "confessionReminder_\(slotID)" }
+
+    static func schedule(for date: Date, slotID: String) {
+        let identifier = identifier(for: slotID)
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             guard granted else { return }
@@ -30,8 +34,9 @@ private enum ConfessionReminder {
         }
     }
 
-    static func cancel() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+    static func cancel(slotID: String, includingLegacy: Bool) {
+        let ids = [identifier(for: slotID)] + (includingLegacy ? [legacyIdentifier] : [])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
     }
 }
 
@@ -106,6 +111,7 @@ struct ConfessionSlot: Identifiable {
     var isBooked: Bool
     var bookedName: String
     var bookedPhone: String
+    let bookedBy: String?
 
     init?(document doc: QueryDocumentSnapshot) {
         guard let ts = doc["dateTime"] as? Timestamp else { return nil }
@@ -114,6 +120,7 @@ struct ConfessionSlot: Identifiable {
         isBooked = doc["isBooked"] as? Bool ?? false
         bookedName = doc["bookedName"] as? String ?? ""
         bookedPhone = doc["bookedPhone"] as? String ?? ""
+        bookedBy = doc["bookedBy"] as? String
     }
 }
 
@@ -142,6 +149,43 @@ struct RecurringSchedule: Identifiable {
     var slotCount: Int {
         max(0, ((endHour * 60 + endMinute) - (startHour * 60 + startMinute)) / 15)
     }
+
+    /// Slot times the schedules call for that aren't in `existing`. `existing` must cover the
+    /// whole range from `now` through `end`, so nothing is returned outside it.
+    static func missingSlots(for schedules: [RecurringSchedule], existing: [Date],
+                             from now: Date, through end: Date) -> [Date] {
+        let cal = Calendar.current
+        var existingMinutes = Set(existing.map { Int($0.timeIntervalSinceReferenceDate / 60) })
+        var missing: [Date] = []
+        for schedule in schedules {
+            var cursor = now
+            while cursor <= end {
+                if cal.component(.weekday, from: cursor) == schedule.dayOfWeek {
+                    let parts = cal.dateComponents([.year, .month, .day], from: cursor)
+                    var slotTime = cal.date(from: DateComponents(
+                        year: parts.year, month: parts.month, day: parts.day,
+                        hour: schedule.startHour, minute: schedule.startMinute
+                    )) ?? cursor
+                    let endTime = cal.date(from: DateComponents(
+                        year: parts.year, month: parts.month, day: parts.day,
+                        hour: schedule.endHour, minute: schedule.endMinute
+                    )) ?? cursor
+                    // Only whole 15-minute slots, matching the count shown to the admin.
+                    while slotTime.addingTimeInterval(15 * 60) <= endTime {
+                        if slotTime > now && slotTime <= end {
+                            let key = Int(slotTime.timeIntervalSinceReferenceDate / 60)
+                            if existingMinutes.insert(key).inserted {
+                                missing.append(slotTime)
+                            }
+                        }
+                        slotTime = cal.date(byAdding: .minute, value: 15, to: slotTime) ?? slotTime
+                    }
+                }
+                cursor = cal.date(byAdding: .day, value: 1, to: cursor) ?? cursor
+            }
+        }
+        return missing
+    }
 }
 
 // MARK: - Store
@@ -151,6 +195,7 @@ class ConfessionStore: ObservableObject {
     private var listener: ListenerRegistration?
 
     func startListening() {
+        stopListening()
         let now = Date()
         let endOfMonth = Calendar.current.dateInterval(of: .month, for: now)?.end ?? now
 
@@ -170,6 +215,7 @@ class ConfessionStore: ObservableObject {
 
     func stopListening() {
         listener?.remove()
+        listener = nil
     }
 
     /// Books a slot in a transaction so two people can't take the same slot,
@@ -214,11 +260,19 @@ class ConfessionStore: ObservableObject {
                                userInfo: [NSLocalizedDescriptionKey: "Unable to verify your booking."]))
             return
         }
-        Firestore.firestore().collection("confession_slots").document(slot.id).updateData([
-            "isBooked": false,
-            "bookedBy": FieldValue.delete(),
-            "cancelledBy": uid
-        ], completion: completion)
+        // A transaction fails when offline; a plain update would wait silently and never report back.
+        let db = Firestore.firestore()
+        let ref = db.collection("confession_slots").document(slot.id)
+        db.runTransaction({ transaction, _ -> Any? in
+            transaction.updateData([
+                "isBooked": false,
+                "bookedBy": FieldValue.delete(),
+                "cancelledBy": uid
+            ], forDocument: ref)
+            return nil
+        }) { _, error in
+            completion(error)
+        }
     }
 }
 
@@ -229,6 +283,15 @@ struct ConfessionsView: View {
     @AppStorage("myBookedSlotID") private var myBookedSlotID: String = ""
     @StateObject private var store = ConfessionStore()
     @State private var selectedSlot: ConfessionSlot?
+    @State private var showCancelError = false
+
+    /// Matched by account, so someone with two bookings can see and cancel both.
+    private func isMine(_ slot: ConfessionSlot) -> Bool {
+        guard slot.isBooked else { return false }
+        if slot.id == myBookedSlotID { return true }
+        guard let bookedBy = slot.bookedBy else { return false }
+        return bookedBy == Auth.auth().currentUser?.uid
+    }
 
     private static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -273,7 +336,7 @@ struct ConfessionsView: View {
                                 SlotRow(
                                     slot: slot,
                                     fontSize: fontSize,
-                                    isMyBooking: slot.id == myBookedSlotID
+                                    isMyBooking: isMine(slot)
                                 ) {
                                     selectedSlot = slot
                                 } onCancel: {
@@ -292,6 +355,11 @@ struct ConfessionsView: View {
         .sheet(item: $selectedSlot) { slot in
             BookingSheet(slot: slot, store: store, fontSize: fontSize) { myBookedSlotID = $0 }
         }
+        .alert("Couldn't Cancel", isPresented: $showCancelError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your appointment is still booked. Please check your connection and try again, or contact the church.")
+        }
         .onAppear { store.startListening() }
         .onDisappear { store.stopListening() }
     }
@@ -299,10 +367,15 @@ struct ConfessionsView: View {
     private func cancelBooking(slot: ConfessionSlot) {
         let contact = BookerContact.load()
         store.cancel(slot: slot) { error in
-            guard error == nil else { return }
-            myBookedSlotID = ""
-            BookerContact.clear()
-            ConfessionReminder.cancel()
+            guard error == nil else {
+                showCancelError = true
+                return
+            }
+            let wasLatestBooking = slot.id == myBookedSlotID
+            if wasLatestBooking { myBookedSlotID = "" }
+            // Keep the contact details while another booking may still need them.
+            if !store.slots.contains(where: { $0.id != slot.id && isMine($0) }) { BookerContact.clear() }
+            ConfessionReminder.cancel(slotID: slot.id, includingLegacy: wasLatestBooking)
             sendConfessionEmail(service: "confessionCancellation", slot: slot,
                                 name: contact.name, phone: contact.phone)
         }
@@ -511,7 +584,7 @@ private struct BookingSheet: View {
             } else {
                 BookerContact.save(name: trimmedName, phone: trimmedPhone)
                 onBooked(slot.id)
-                ConfessionReminder.schedule(for: slot.dateTime)
+                ConfessionReminder.schedule(for: slot.dateTime, slotID: slot.id)
                 sendConfessionEmail(service: "confessionEmail", slot: slot,
                                     name: trimmedName, phone: trimmedPhone)
                 isSuccess = true
@@ -632,6 +705,9 @@ struct AdminConfessionsView: View {
             .order(by: "dayOfWeek")
             .addSnapshotListener { snapshot, _ in
                 guard let snapshot else { return }
+                // A local write fires this twice (before and after the server confirms it);
+                // generate only on the confirmed one, or every new slot is created twice.
+                let isConfirmed = !snapshot.metadata.hasPendingWrites
                 let schedules = snapshot.documents.compactMap { doc in
                     RecurringSchedule(
                         id: doc.documentID,
@@ -644,7 +720,7 @@ struct AdminConfessionsView: View {
                 }
                 DispatchQueue.main.async {
                     recurringSchedules = schedules
-                    generateSlotsFromRecurring(schedules)
+                    if isConfirmed { generateSlotsFromRecurring(schedules) }
                 }
             }
     }
@@ -659,42 +735,13 @@ struct AdminConfessionsView: View {
             .collection("confession_slots")
             .whereField("dateTime", isGreaterThanOrEqualTo: Timestamp(date: now))
             .whereField("dateTime", isLessThanOrEqualTo: Timestamp(date: fourWeeksOut))
-            .getDocuments { snapshot, _ in
-                let existingMinutes = Set(
-                    (snapshot?.documents ?? []).compactMap { doc in
-                        (doc["dateTime"] as? Timestamp).map {
-                            Int($0.dateValue().timeIntervalSinceReferenceDate / 60)
-                        }
-                    }
+            .getDocuments(source: .server) { snapshot, _ in
+                // Without the server's list we can't tell which slots exist, so create nothing.
+                guard let snapshot else { return }
+                let existing = snapshot.documents.compactMap { ($0["dateTime"] as? Timestamp)?.dateValue() }
+                let slotsToCreate = RecurringSchedule.missingSlots(
+                    for: schedules, existing: existing, from: now, through: fourWeeksOut
                 )
-
-                var slotsToCreate: [Date] = []
-                for schedule in schedules {
-                    var cursor = now
-                    while cursor <= fourWeeksOut {
-                        if cal.component(.weekday, from: cursor) == schedule.dayOfWeek {
-                            let parts = cal.dateComponents([.year, .month, .day], from: cursor)
-                            var slotTime = cal.date(from: DateComponents(
-                                year: parts.year, month: parts.month, day: parts.day,
-                                hour: schedule.startHour, minute: schedule.startMinute
-                            )) ?? cursor
-                            let endTime = cal.date(from: DateComponents(
-                                year: parts.year, month: parts.month, day: parts.day,
-                                hour: schedule.endHour, minute: schedule.endMinute
-                            )) ?? cursor
-                            while slotTime < endTime {
-                                if slotTime > now {
-                                    let key = Int(slotTime.timeIntervalSinceReferenceDate / 60)
-                                    if !existingMinutes.contains(key) {
-                                        slotsToCreate.append(slotTime)
-                                    }
-                                }
-                                slotTime = cal.date(byAdding: .minute, value: 15, to: slotTime) ?? slotTime
-                            }
-                        }
-                        cursor = cal.date(byAdding: .day, value: 1, to: cursor) ?? cursor
-                    }
-                }
 
                 guard !slotsToCreate.isEmpty else { return }
                 let db = Firestore.firestore()
@@ -917,7 +964,7 @@ struct AddAvailabilitySheet: View {
 
         let db = Firestore.firestore()
         let batch = db.batch()
-        while current < slotEnd {
+        while current.addingTimeInterval(15 * 60) <= slotEnd {
             batch.setData(emptySlotData(for: current), forDocument: db.collection("confession_slots").document())
             current = cal.date(byAdding: .minute, value: 15, to: current) ?? current
         }

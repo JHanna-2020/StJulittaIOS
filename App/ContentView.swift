@@ -10,20 +10,18 @@ struct AppViewController: View {
     @State private var appStoreURL: URL? = nil
 
     private func prepareApp() async {
-        let bundleID = "com.StJulittaPearland.app"
-        let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-
-        async let imagePreload: Void = withTaskGroup(of: Void.self) { group in
+        await withTaskGroup(of: Void.self) { group in
             let imageNames = ["nc", "cal", "sermons", "hymns", "com", "coc", "apps", "settings", "donation", "announcements"]
             for name in imageNames {
                 group.addTask { _ = UIImage(named: name) }
             }
         }
-        async let updateResult = AppUpdateChecker.checkForUpdate(bundleID: bundleID)
+    }
 
-        let (_, result) = await (imagePreload, updateResult)
-
-        if let result, AppUpdateChecker.isUpdateAvailable(current: currentVersion, latest: result.storeVersion) {
+    /// Runs after the app is on screen, so a slow network never holds up launch.
+    private func checkForUpdate() async {
+        let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        if let result = await AppUpdateChecker.checkForUpdate(bundleID: "com.StJulittaPearland.app"), AppUpdateChecker.isUpdateAvailable(current: currentVersion, latest: result.storeVersion) {
             appStoreURL = result.storeURL
         }
     }
@@ -46,6 +44,7 @@ struct AppViewController: View {
                             await prepareApp()
                             showLoading = false
                             checkOnboarding()
+                            await checkForUpdate()
                             if appStoreURL != nil && !showOnboarding {
                                 showUpdateAlert = true
                             }

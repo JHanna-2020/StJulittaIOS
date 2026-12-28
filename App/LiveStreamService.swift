@@ -25,9 +25,10 @@ class LiveStreamService: ObservableObject {
             "endpoint": endpoint
         ]) { [weak self] data, _, _ in
             guard let data else { return }
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-            let items = json?["items"] as? [[String: Any]]
-            let videoId = (items?.first?["id"] as? [String: Any])?["videoId"] as? String
+            // An error response has no "items"; keep the banner as it is instead of hiding a live service.
+            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let items = json["items"] as? [[String: Any]] else { return }
+            let videoId = (items.first?["id"] as? [String: Any])?["videoId"] as? String
             DispatchQueue.main.async {
                 self?.liveVideoId = videoId
             }

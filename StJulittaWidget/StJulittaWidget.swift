@@ -6,6 +6,7 @@ struct WidgetEvent: Codable {
     let summary: String
     let dateString: String
     let location: String?
+    var start: Date? = nil  // missing in data cached by older versions
 }
 
 private let appGroupSuite = "group.com.StJulittaPearland.app"
@@ -36,8 +37,12 @@ struct UpcomingEventProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<UpcomingEventEntry>) -> Void) {
         Task {
             let refresh = Date().addingTimeInterval(30 * 60)
-            guard let upcoming = await fetchUpcoming(), !upcoming.isEmpty else {
+            guard let upcoming = await fetchUpcoming() else {
                 completion(Timeline(entries: [loadCachedEntry()], policy: .after(refresh)))
+                return
+            }
+            guard !upcoming.isEmpty else {
+                completion(Timeline(entries: [UpcomingEventEntry(date: .now, event: nil)], policy: .after(refresh)))
                 return
             }
 
@@ -97,13 +102,14 @@ struct UpcomingEventProvider: TimelineProvider {
         let display = DateFormatter()
         display.dateStyle = .medium
         display.timeStyle = .short
-        return WidgetEvent(summary: event.summary, dateString: display.string(from: event.start), location: event.location)
+        return WidgetEvent(summary: event.summary, dateString: display.string(from: event.start), location: event.location, start: event.start)
     }
 
     private func loadCachedEntry() -> UpcomingEventEntry {
         var event: WidgetEvent?
         if let data = UserDefaults(suiteName: appGroupSuite)?.data(forKey: widgetEventKey),
-           let decoded = try? JSONDecoder().decode(WidgetEvent.self, from: data) {
+           let decoded = try? JSONDecoder().decode(WidgetEvent.self, from: data),
+           decoded.start.map({ $0 > .now }) ?? true { // don't show an event that has already started as upcoming
             event = decoded
         }
         return UpcomingEventEntry(date: .now, event: event)

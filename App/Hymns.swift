@@ -7,10 +7,7 @@ struct Hymns: View {
     @AppStorage("appFontSize") private var appFontSize: Double = 16
 
     var body: some View {
-        NavigationView {
-            DriveFolderView(folderID: Config.driveFolder, title: "Hymns Corner", appFontSize: appFontSize)
-        }
-        .navigationViewStyle(.stack)
+        DriveFolderView(folderID: Config.driveFolder, title: "Hymns Corner", appFontSize: appFontSize)
     }
 }
 
@@ -164,6 +161,7 @@ struct RowView: View {
 
 struct DriveResponse: Decodable {
     let files: [DriveFile]
+    let nextPageToken: String?
 }
 
 struct DriveFile: Codable, Identifiable, Equatable {
@@ -210,40 +208,40 @@ class DriveService: ObservableObject {
     func fetchFiles(folderID: String, newestFirst: Bool = false) {
         loadCache(folderID: folderID)
 
-        isLoading = true
+        // Cached files stay on screen while the list refreshes.
+        isLoading = files.isEmpty
 
-        var endpoint = "https://www.googleapis.com/drive/v3/files?q=%27\(folderID)%27+in+parents+and+trashed=false&fields=files(id,name,mimeType)&includeItemsFromAllDrives=true&supportsAllDrives=true"
+        var endpoint = "https://www.googleapis.com/drive/v3/files?q=%27\(folderID)%27+in+parents+and+trashed=false&fields=nextPageToken,files(id,name,mimeType)&pageSize=1000&includeItemsFromAllDrives=true&supportsAllDrives=true"
         if newestFirst {
             // Let Drive sort by upload date; files are then kept in that order below.
             endpoint += "&orderBy=createdTime+desc"
         }
-        let body: [String: Any] = ["service": "drive", "endpoint": endpoint]
+        let firstPage = endpoint
 
-        WorkerClient.post(body) { data, _, error in
-            if error != nil {
-                DispatchQueue.main.async {
-                    self.isLoading = false
-                    self.isOffline = true
+        Task { @MainActor in
+            defer { isLoading = false }
+            do {
+                // Drive returns a folder in pages; without following nextPageToken, large folders are cut off.
+                var all: [DriveFile] = []
+                var pageToken: String?
+                for _ in 0..<10 { // safety cap: 10,000 files
+                    var pageEndpoint = firstPage
+                    if let token = pageToken?.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+                        pageEndpoint += "&pageToken=\(token)"
+                    }
+                    let (data, _) = try await WorkerClient.post(["service": "drive", "endpoint": pageEndpoint])
+                    let page = try JSONDecoder().decode(DriveResponse.self, from: data)
+                    all += page.files
+                    guard let next = page.nextPageToken, !next.isEmpty else { break }
+                    pageToken = next
                 }
-                return
-            }
-            guard let data = data else {
-                DispatchQueue.main.async {
-                    self.isLoading = false
-                    self.isOffline = true
-                }
-                return
-            }
-            DispatchQueue.main.async {
-                if let decoded = try? JSONDecoder().decode(DriveResponse.self, from: data) {
-                    let sorted = newestFirst ? Self.sortedNewestFirst(decoded.files) : decoded.files.sorted { $0.name < $1.name }
-                    self.files = sorted
-                    self.isOffline = false
-                    self.saveCache(files: sorted, folderID: folderID)
-                } else {
-                    self.isOffline = self.files.isEmpty
-                }
-                self.isLoading = false
+                files = newestFirst
+                    ? Self.sortedNewestFirst(all.map(Self.withTidyNewsletterName))
+                    : all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                isOffline = false
+                saveCache(files: files, folderID: folderID)
+            } catch {
+                isOffline = true
             }
         }
     }
@@ -267,13 +265,23 @@ extension DriveService {
     }
 
     /// Finds a month/day/year date in a file name, e.g. "Newsletter_11_1_26",
-    /// "Newsletter_11.15.26" or "Newsletter_11-8-2026".
+    /// "Newsletter_11.15.26" or "Newsletter_11-8-2026". Doubled separators ("12._27.26") are allowed.
     static func dateInName(_ name: String) -> Date? {
-        guard let match = name.firstMatch(of: /(\d{1,2})[._-](\d{1,2})[._-](\d{4}|\d{2})(?!\d)/),
+        guard let match = name.firstMatch(of: /(\d{1,2})[._-]+(\d{1,2})[._-]+(\d{4}|\d{2})(?!\d)/),
               let month = Int(match.1), let day = Int(match.2), var year = Int(match.3),
               (1...12).contains(month), (1...31).contains(day) else { return nil }
         if year < 100 { year += 2000 }
         return Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day))
+    }
+
+    /// Shows a newsletter as "Newsletter_mm.dd.yy" however its date was typed. Names with any other
+    /// words in them are left alone, so two files from the same day can still be told apart.
+    static func withTidyNewsletterName(_ file: DriveFile) -> DriveFile {
+        guard file.name.wholeMatch(of: /(?i)newsletter[\s\d._-]*(\.pdf)?/) != nil,
+              let date = dateInName(file.name) else { return file }
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        let name = String(format: "Newsletter_%02d.%02d.%02d.pdf", parts.month ?? 0, parts.day ?? 0, (parts.year ?? 0) % 100)
+        return DriveFile(id: file.id, name: name, mimeType: file.mimeType)
     }
 }
 
@@ -282,12 +290,14 @@ extension DriveService {
 struct PDFViewer: View {
     let file: DriveFile
 
+    @State private var loadFailed = false
+
     private var url: URL? { file.streamURL }
 
     var body: some View {
         Group {
-            if let url {
-                PDFKitView(url: url)
+            if let url, !loadFailed {
+                PDFKitView(url: url, onFailure: { loadFailed = true })
             } else {
                 Text("Unable to load PDF")
                     .foregroundColor(.secondary)
@@ -300,6 +310,7 @@ struct PDFViewer: View {
 
 struct PDFKitView: UIViewRepresentable {
     let url: URL
+    let onFailure: () -> Void
 
     static let cache = NSCache<NSURL, NSData>()
 
@@ -319,10 +330,11 @@ struct PDFKitView: UIViewRepresentable {
             return
         }
         URLSession.shared.dataTask(with: url) { data, _, _ in
-            guard let data else { return }
-            Self.cache.setObject(data as NSData, forKey: url as NSURL)
             DispatchQueue.main.async {
-                pdfView.document = PDFDocument(data: data)
+                // Only cache real PDFs, so an error page isn't shown as a blank document from then on.
+                guard let data, let document = PDFDocument(data: data) else { return onFailure() }
+                Self.cache.setObject(data as NSData, forKey: url as NSURL)
+                pdfView.document = document
             }
         }.resume()
     }

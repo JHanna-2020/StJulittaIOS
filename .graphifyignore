@@ -1,0 +1,4 @@
+# Never map private configuration
+Config.swift
+GoogleService-Info.plist
+Secrets.xcconfig

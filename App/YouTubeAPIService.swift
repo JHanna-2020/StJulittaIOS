@@ -91,6 +91,8 @@ class YouTubeAPIService: ObservableObject {
                     self.nextPageToken = token
                     self.videos.append(contentsOf: loadedVideos)
                     self.isLoading = false
+                    // A page of only deleted/private videos adds no rows to scroll to, so keep going.
+                    if loadedVideos.isEmpty && token != nil { self.fetchVideos() }
                 }
                 
             } catch {

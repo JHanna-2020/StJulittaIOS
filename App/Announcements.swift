@@ -112,6 +112,8 @@ class NotificationStore: ObservableObject {
     }
 
     func startListening() {
+        // Called every time the home tab reappears; keep a single listener.
+        guard listener == nil else { return }
         listener = Firestore.firestore()
             .collection("notifications")
             .order(by: "timestamp", descending: true)
@@ -146,6 +148,7 @@ class NotificationStore: ObservableObject {
 
     func stopListening() {
         listener?.remove()
+        listener = nil
     }
 }
 

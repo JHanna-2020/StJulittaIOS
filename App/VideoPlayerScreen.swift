@@ -22,7 +22,6 @@ struct VideoPlayerScreen: View {
                 YouTubePlayerView(videoID: videoID)
                     .frame(height: 220)
                     .cornerRadius(12)
-                Text("Video here")
 
                 Text(title)
                     .font(.title3)
@@ -53,14 +52,21 @@ struct YouTubePlayerView: UIViewRepresentable {
 
     var videoID: String
 
+    final class Coordinator { var loadedVideoID: String? }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> YTPlayerView {
         let playerView = YTPlayerView()
         playerView.load(withVideoId: videoID)
+        context.coordinator.loadedVideoID = videoID
         return playerView
     }
 
     func updateUIView(_ uiView: YTPlayerView, context: Context) {
-        // Reload video if needed
+        // SwiftUI calls this on every redraw; reloading each time would restart the video.
+        guard context.coordinator.loadedVideoID != videoID else { return }
+        context.coordinator.loadedVideoID = videoID
         uiView.load(withVideoId: videoID)
     }
 }
