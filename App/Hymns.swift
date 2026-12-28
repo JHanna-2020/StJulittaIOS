@@ -236,7 +236,7 @@ class DriveService: ObservableObject {
                     pageToken = next
                 }
                 files = newestFirst
-                    ? Self.sortedNewestFirst(all)
+                    ? Self.sortedNewestFirst(all.map(Self.withTidyNewsletterName))
                     : all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
                 isOffline = false
                 saveCache(files: files, folderID: folderID)
@@ -265,13 +265,23 @@ extension DriveService {
     }
 
     /// Finds a month/day/year date in a file name, e.g. "Newsletter_11_1_26",
-    /// "Newsletter_11.15.26" or "Newsletter_11-8-2026".
+    /// "Newsletter_11.15.26" or "Newsletter_11-8-2026". Doubled separators ("12._27.26") are allowed.
     static func dateInName(_ name: String) -> Date? {
-        guard let match = name.firstMatch(of: /(\d{1,2})[._-](\d{1,2})[._-](\d{4}|\d{2})(?!\d)/),
+        guard let match = name.firstMatch(of: /(\d{1,2})[._-]+(\d{1,2})[._-]+(\d{4}|\d{2})(?!\d)/),
               let month = Int(match.1), let day = Int(match.2), var year = Int(match.3),
               (1...12).contains(month), (1...31).contains(day) else { return nil }
         if year < 100 { year += 2000 }
         return Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day))
+    }
+
+    /// Shows a newsletter as "Newsletter_mm.dd.yy" however its date was typed. Names with any other
+    /// words in them are left alone, so two files from the same day can still be told apart.
+    static func withTidyNewsletterName(_ file: DriveFile) -> DriveFile {
+        guard file.name.wholeMatch(of: /(?i)newsletter[\s\d._-]*(\.pdf)?/) != nil,
+              let date = dateInName(file.name) else { return file }
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        let name = String(format: "Newsletter_%02d.%02d.%02d.pdf", parts.month ?? 0, parts.day ?? 0, (parts.year ?? 0) % 100)
+        return DriveFile(id: file.id, name: name, mimeType: file.mimeType)
     }
 }
 

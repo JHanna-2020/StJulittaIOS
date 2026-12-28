@@ -94,6 +94,24 @@ final class RegressionTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(DriveResponse.self, from: json).nextPageToken, "abc")
     }
 
+    func testNewsletterNamesAreTidied() {
+        let expected = [
+            "Newsletter_12._27.26.pdf": "Newsletter_12.27.26",
+            "Newsletter_12.6.26.pdf": "Newsletter_12.06.26",
+            "Newsletter_11-8-26.pdf": "Newsletter_11.08.26",
+            "Newsletter_11_1_2026.pdf": "Newsletter_11.01.26",
+            "Newsletter_11.22.26.pdf": "Newsletter_11.22.26",
+            // Left as they are: extra words, another kind of file, no date.
+            "Newsletter_11.22.26 Arabic.pdf": "Newsletter_11.22.26 Arabic",
+            "Flyer_11.22.26.pdf": "Flyer_11.22.26",
+            "Newsletter.pdf": "Newsletter",
+        ]
+        for (name, shown) in expected {
+            let file = DriveFile(id: "1", name: name, mimeType: "application/pdf")
+            XCTAssertEqual(DriveService.withTidyNewsletterName(file).nameWithoutExtension, shown)
+        }
+    }
+
     func testNewslettersSortNewestFirst() {
         let files = ["Newsletter_1_4_26.pdf", "Newsletter_11.15.2026.pdf", "Undated.pdf"]
             .map { DriveFile(id: $0, name: $0, mimeType: "application/pdf") }
