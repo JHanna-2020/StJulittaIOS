@@ -21,21 +21,24 @@ enum ReminderScheduler {
         let enabledKey: String
         let timeKey: String
         let daysKey: String
+        /// Must match the @AppStorage default in RemindersView: defaults aren't written to
+        /// UserDefaults until the user changes them.
+        let defaultTime: Double
     }
 
     static let configs: [Config] = [
         Config(id: "morningPrayer",  label: "Morning Prayer", icon: "sunrise.fill",  iconColor: .yellow,
                title: "Time to Pray",      body: "Start your day with morning prayer.",
-               enabledKey: "reminderMorningPrayerEnabled",  timeKey: "reminderMorningPrayerTime",  daysKey: "reminderMorningPrayerDays"),
+               enabledKey: "reminderMorningPrayerEnabled",  timeKey: "reminderMorningPrayerTime",  daysKey: "reminderMorningPrayerDays", defaultTime: 7 * 3600),
         Config(id: "noonPrayer",     label: "Noon Prayer",    icon: "sun.max.fill",  iconColor: .yellow,
                title: "Noon Prayer",       body: "Pause and pray at midday.",
-               enabledKey: "reminderNoonPrayerEnabled",     timeKey: "reminderNoonPrayerTime",     daysKey: "reminderNoonPrayerDays"),
+               enabledKey: "reminderNoonPrayerEnabled",     timeKey: "reminderNoonPrayerTime",     daysKey: "reminderNoonPrayerDays", defaultTime: 12 * 3600),
         Config(id: "eveningPrayer",  label: "Evening Prayer", icon: "sunset.fill",   iconColor: .yellow,
                title: "Evening Prayer",    body: "End your day in prayer.",
-               enabledKey: "reminderEveningPrayerEnabled",  timeKey: "reminderEveningPrayerTime",  daysKey: "reminderEveningPrayerDays"),
+               enabledKey: "reminderEveningPrayerEnabled",  timeKey: "reminderEveningPrayerTime",  daysKey: "reminderEveningPrayerDays", defaultTime: 18 * 3600),
         Config(id: "bibleReading",   label: "Bible Reading",  icon: "book.fill",     iconColor: .primary,
                title: "Bible Reading",     body: "Your daily Bible reading awaits.",
-               enabledKey: "reminderBibleReadingEnabled",   timeKey: "reminderBibleReadingTime",   daysKey: "reminderBibleReadingDays"),
+               enabledKey: "reminderBibleReadingEnabled",   timeKey: "reminderBibleReadingTime",   daysKey: "reminderBibleReadingDays", defaultTime: 20 * 3600),
     ]
 
     static func cancelAll() {
@@ -47,10 +50,24 @@ enum ReminderScheduler {
         let ud = UserDefaults.standard
         for cfg in configs {
             let enabled = ud.object(forKey: cfg.enabledKey) as? Bool ?? false
-            let time    = ud.object(forKey: cfg.timeKey)    as? Double ?? 0
+            let time    = ud.object(forKey: cfg.timeKey)    as? Double ?? cfg.defaultTime
             let days    = ud.object(forKey: cfg.daysKey)    as? Int ?? 127
             schedule(cfg: cfg, enabled: enabled, time: time, days: days)
         }
+    }
+
+    /// iOS keeps repeating reminders across app updates, so ones left by older versions (some at
+    /// midnight) fire until removed. Run at launch: clears them and rebuilds from the saved settings.
+    static func repair() async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+        center.removePendingNotificationRequests(withIdentifiers: idsToClear(pending))
+        rescheduleAll()
+    }
+
+    /// Everything except confession appointments, which are scheduled only once, at booking.
+    static func idsToClear(_ pending: [String]) -> [String] {
+        pending.filter { !$0.hasPrefix("confessionReminder") }
     }
 
     static func schedule(cfg: Config, enabled: Bool, time: Double, days: Int) {

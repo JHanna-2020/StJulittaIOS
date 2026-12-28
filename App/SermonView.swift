@@ -143,9 +143,14 @@ struct SermonView: View {
     }
 
     private func startDownload(file: DriveFile) {
-        guard case .idle = downloadState else {
-            if case .done = downloadState { shareURL = destURL(for: file) }
+        switch downloadState {
+        case .done:
+            shareURL = destURL(for: file)
             return
+        case .downloading:
+            return
+        case .idle, .error: // a failed download can be tapped again to retry
+            break
         }
         guard let url = file.streamURL else {
             downloadState = .error("Invalid URL")
@@ -155,31 +160,36 @@ struct SermonView: View {
         downloadState = .downloading(0)
         let dest = destURL(for: file)
 
-        let task = URLSession.shared.downloadTask(with: url) { tempURL, _, error in
-            DispatchQueue.main.async {
-                downloadObservation = nil
-                if let error {
-                    downloadState = .error("Download failed: \(error.localizedDescription)")
-                    return
-                }
-                guard let tempURL else {
-                    downloadState = .error("Download failed")
-                    return
-                }
+        let task = URLSession.shared.downloadTask(with: url) { tempURL, response, error in
+            // The temporary file is deleted as soon as this handler returns, so it has to be
+            // moved here, before hopping to the main queue.
+            let result: DownloadState
+            if let error {
+                result = .error("Download failed: \(error.localizedDescription)")
+            } else if let tempURL,
+                      (response as? HTTPURLResponse)?.statusCode == 200,
+                      response?.mimeType != "text/html" { // Drive answers with a web page when it can't serve the file
                 try? FileManager.default.removeItem(at: dest)
                 do {
                     try FileManager.default.moveItem(at: tempURL, to: dest)
-                    downloadState = .done
-                    shareURL = dest
+                    result = .done
                 } catch {
-                    downloadState = .error("Could not save file")
+                    result = .error("Could not save file. Tap to retry.")
                 }
+            } else {
+                result = .error("Download failed. Tap to retry.")
+            }
+            DispatchQueue.main.async {
+                downloadObservation = nil
+                downloadState = result
+                if case .done = result { shareURL = dest }
             }
         }
 
         downloadObservation = task.progress.observe(\.fractionCompleted) { progress, _ in
             DispatchQueue.main.async {
-                downloadState = .downloading(progress.fractionCompleted)
+                // A late progress update must not overwrite the final state.
+                if isDownloading { downloadState = .downloading(progress.fractionCompleted) }
             }
         }
 

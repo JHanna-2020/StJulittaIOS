@@ -35,34 +35,36 @@ struct NewComersForm: View {
     @State private var showSubmitError = false
 
     var body: some View {
-        NavigationView {
-            Form {
-                HeaderSection(fontSize: fontSize)
-                PersonalInfoSection(form: $form, fontSize: fontSize)
-                AdditionalInfoSection(gender: $form.gender, fontSize: fontSize)
-                FamilySection(form: $form, fontSize: fontSize)
-                SubmitSection(fontSize: fontSize, onSubmit: handleSubmit)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("New Members")
-            .toolbar { keyboardToolbar }
-            .overlay { if showThankYou { ThankYouOverlay(fontSize: fontSize, onDismiss: handleDismiss) } }
-            .disabled(isSubmitting)
-            .alert("Couldn't Submit", isPresented: $showSubmitError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Your form wasn't sent. Please check your connection and try again.")
-            }
+        Form {
+            HeaderSection(fontSize: fontSize)
+            PersonalInfoSection(form: $form, fontSize: fontSize)
+            AdditionalInfoSection(gender: $form.gender, fontSize: fontSize)
+            FamilySection(form: $form, fontSize: fontSize)
+            SubmitSection(fontSize: fontSize, canSubmit: canSubmit, onSubmit: handleSubmit)
         }
-        .navigationViewStyle(.stack)
+        .scrollDismissesKeyboard(.interactively)
+        .scrollContentBackground(.hidden)
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("New Members")
+        .toolbar { keyboardToolbar }
+        .overlay { if showThankYou { ThankYouOverlay(fontSize: fontSize, onDismiss: handleDismiss) } }
+        .disabled(isSubmitting)
+        .alert("Couldn't Submit", isPresented: $showSubmitError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your form wasn't sent. Please check your connection and try again.")
+        }
     }
 
     // MARK: - Actions
 
+    /// The worker rejects forms without a name.
+    private var canSubmit: Bool {
+        !form.name.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     private func handleSubmit() {
-        guard !isSubmitting else { return }
+        guard canSubmit, !isSubmitting else { return }
         isSubmitting = true
         Task {
             let succeeded = await submitForm(form)
@@ -182,12 +184,13 @@ private struct FamilySection: View {
                 }
 
             if form.includeFamily {
-                ForEach(Array(form.familyMembers.enumerated()), id: \.element.id) { index, _ in
+                // Bind by identity, not index: an index binding crashes when a member is removed.
+                ForEach($form.familyMembers) { $member in
                     FamilyMemberCard(
-                        member: $form.familyMembers[index],
-                        index: index,
+                        member: $member,
+                        index: form.familyMembers.firstIndex { $0.id == member.id } ?? 0,
                         fontSize: fontSize,
-                        onRemove: { form.familyMembers.remove(at: index) }
+                        onRemove: { [id = member.id] in form.familyMembers.removeAll { $0.id == id } }
                     )
                 }
 
@@ -205,6 +208,7 @@ private struct FamilySection: View {
 
 private struct SubmitSection: View {
     let fontSize: Double
+    let canSubmit: Bool
     let onSubmit: () -> Void
     @State private var showPrivacy = false
 
@@ -215,9 +219,17 @@ private struct SubmitSection: View {
                     .font(.system(size: fontSize, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding()
-                    .background(Color.blue)
+                    .background(canSubmit ? Color.blue : Color.gray)
                     .foregroundColor(.white)
                     .cornerRadius(10)
+            }
+            .disabled(!canSubmit)
+
+            if !canSubmit {
+                Text("Enter your full name to submit.")
+                    .font(.system(size: fontSize - 2))
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity)
             }
 
             HStack {
@@ -406,16 +418,19 @@ private struct ThankYouOverlay: View {
 /// Posts the form through the worker (which validates, rate-limits and forwards it)
 /// and returns whether it was accepted.
 private func submitForm(_ form: NewcomerFormData) async -> Bool {
+    // "Select..." is only the menu's placeholder, not an answer.
+    func answer(_ value: String) -> String { value == "Select..." ? "" : value }
+
     let familyData = form.familyMembers
         .filter { !$0.name.isEmpty }
-        .map { ["name": $0.name, "age": $0.age, "role": $0.role, "email": $0.email, "phone": $0.phone] }
+        .map { ["name": $0.name, "age": $0.age, "role": answer($0.role), "email": $0.email, "phone": $0.phone] }
 
     let payload: [String: Any] = [
         "name": form.name,
         "address": form.address,
         "phone": form.phone,
         "email": form.email,
-        "gender": form.gender,
+        "gender": answer(form.gender),
         "family": familyData
     ]
 

@@ -27,7 +27,7 @@ const GOOGLE_ORIGIN = "https://www.googleapis.com";
 const PROXY_RULES = {
   youtube: {
     key: (env) => env.YOUTUBE_KEY,
-    paths: [/^\/youtube\/v3\/playlistItems$/, /^\/youtube\/v3\/search$/],
+    paths: [/^\/youtube\/v3\/playlistItems$/],
   },
   calendar: {
     key: (env) => env.CALENDAR_KEY,
@@ -144,12 +144,13 @@ export default {
         const results = await Promise.all(
           pages.map(async (letterCatid) => {
             const res = await fetch(`${baseURL}?catid=${letterCatid}`);
+            if (!res.ok) throw new Error(`Diocese Q&A returned ${res.status}`);
             const html = await res.text();
             const re = /<dt class="cat"><a href="index\.php\?catid=(\d+)"><strong>([^<]+)<\/strong>\s*\((\d+)\)<\/a><\/dt>/g;
             const cats = [];
             let m;
             while ((m = re.exec(html)) !== null) {
-              cats.push({ id: m[1], name: m[2].trim(), count: parseInt(m[3]) });
+              cats.push({ id: m[1], name: decodeEntities(m[2]).trim(), count: parseInt(m[3]) });
             }
             return cats;
           })
@@ -172,7 +173,8 @@ export default {
             "Cache-Control": "max-age=86400",
           },
         });
-        await cache.put(cacheKey, response.clone());
+        // An empty list means the scrape failed; caching it would blank the page for a day.
+        if (allCategories.length) await cache.put(cacheKey, response.clone());
         return response;
       }
 
@@ -197,7 +199,7 @@ export default {
           const questions = [];
           let m;
           while ((m = re.exec(html)) !== null) {
-            const title = m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const title = decodeEntities(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
             if (title) questions.push({ id: m[1], title });
           }
           const response = new Response(JSON.stringify(questions), {
@@ -207,7 +209,7 @@ export default {
               "Cache-Control": "max-age=86400",
             },
           });
-          await cache.put(cacheKey, response.clone());
+          if (res.ok && questions.length) await cache.put(cacheKey, response.clone());
           return response;
         }
 
@@ -222,7 +224,7 @@ export default {
         const questions = [];
         let m;
         while ((m = re.exec(html)) !== null) {
-          const title = m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+          const title = decodeEntities(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
           if (title) questions.push({ id: m[1], title });
         }
         return new Response(JSON.stringify(questions), {
@@ -237,18 +239,6 @@ export default {
       if (service === "dioceseQADetail") {
         const qid = String(body.qid ?? "");
         if (!isNumericID(qid)) return new Response("Bad request", { status: 400 });
-
-        const decodeEntities = (s) =>
-          s
-            .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(parseInt(n)))
-            .replace(/&rsquo;/gi, "’")
-            .replace(/&lsquo;/gi, "‘")
-            .replace(/&rdquo;/gi, "”")
-            .replace(/&ldquo;/gi, "“")
-            .replace(/&amp;/gi, "&")
-            .replace(/&nbsp;/gi, " ")
-            .replace(/\u0092/g, "’")
-            .replace(/\uFFFD/g, "’");
 
         const res = await fetch(`https://qa.suscopts.org/index.php?qid=${qid}`);
         const html = await res.text();
@@ -286,6 +276,12 @@ export default {
             },
           }
         );
+      }
+
+      // 🔴 LIVE CHECK — YouTube allows only 100 search calls a day, shared by every user, so the app's
+      // live-stream search is answered from cheaper calls and cached for a minute.
+      if (service === "youtube" && isYouTubeSearch(endpoint)) {
+        return await handleLiveCheck(endpoint, env);
       }
 
       // 🌐 API Proxy (YouTube, Calendar, Drive)
@@ -328,6 +324,65 @@ function buildProxyURL(service, endpoint, env) {
   url.searchParams.delete("key");
   url.searchParams.set("key", rule.key(env));
   return url;
+}
+
+// MARK: - Live stream check
+
+function isYouTubeSearch(endpoint) {
+  try {
+    const url = new URL(endpoint);
+    return url.origin === GOOGLE_ORIGIN && url.pathname === "/youtube/v3/search";
+  } catch {
+    return false;
+  }
+}
+
+/// Answers the app's `search?eventType=live&channelId=…` request in the same JSON shape, using the
+/// channel's uploads playlist plus videos.list (2 quota units from the 10,000/day pool).
+async function handleLiveCheck(endpoint, env) {
+  const params = new URL(endpoint).searchParams;
+  const channelId = params.get("channelId") ?? "";
+  if (params.get("eventType") !== "live" || !/^UC[A-Za-z0-9_-]{22}$/.test(channelId)) {
+    return new Response("Bad request", { status: 400 });
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(`https://cache.internal/live/${channelId}`);
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const youtube = async (path, query) => {
+    const url = new URL(`${GOOGLE_ORIGIN}/youtube/v3/${path}`);
+    for (const [k, v] of Object.entries({ ...query, key: env.YOUTUBE_KEY })) url.searchParams.set(k, v);
+    const res = await fetch(url.toString());
+    if (!res.ok) throw new Error(`YouTube ${path} returned ${res.status}`);
+    return res.json();
+  };
+
+  let items = [];
+  try {
+    // A channel's uploads playlist has the channel's ID with "UU" in place of "UC".
+    const uploads = await youtube("playlistItems", {
+      part: "contentDetails", playlistId: `UU${channelId.slice(2)}`, maxResults: "15",
+    });
+    const ids = (uploads.items ?? []).map((i) => i.contentDetails?.videoId).filter(Boolean);
+    if (ids.length) {
+      const videos = await youtube("videos", { part: "snippet", id: ids.join(",") });
+      items = (videos.items ?? [])
+        .filter((v) => v.snippet?.liveBroadcastContent === "live")
+        .slice(0, 1)
+        .map((v) => ({ id: { videoId: v.id }, snippet: { title: v.snippet.title } }));
+    }
+  } catch (e) {
+    console.error("Live check failed", e);
+    return new Response("Upstream error", { status: 502 });
+  }
+
+  const response = new Response(JSON.stringify({ items }), {
+    headers: { "Content-Type": "application/json", "Cache-Control": "max-age=60" },
+  });
+  await cache.put(cacheKey, response.clone());
+  return response;
 }
 
 // MARK: - Widget events
@@ -390,17 +445,17 @@ async function handleNewcomer(body, request, env) {
   }
   const family = Array.isArray(form.family) ? form.family.slice(0, 15) : [];
   const payload = {
-    name: clip(form.name, 100),
-    address: clip(form.address, 200),
-    phone: clip(form.phone, 30),
-    email: clip(form.email, 120),
-    gender: clip(form.gender, 20),
+    name: sheetText(form.name, 100),
+    address: sheetText(form.address, 200),
+    phone: sheetText(form.phone, 30),
+    email: sheetText(form.email, 120),
+    gender: sheetText(form.gender, 20),
     family: family.map((m) => ({
-      name: clip(m?.name, 100),
-      age: clip(m?.age, 10),
-      role: clip(m?.role, 40),
-      email: clip(m?.email, 120),
-      phone: clip(m?.phone, 30),
+      name: sheetText(m?.name, 100),
+      age: sheetText(m?.age, 10),
+      role: sheetText(m?.role, 40),
+      email: sheetText(m?.email, 120),
+      phone: sheetText(m?.phone, 30),
     })),
   };
 
@@ -435,10 +490,18 @@ async function handleConfessionEmail(service, body, env) {
       : !slot.isBooked && slot.cancelledBy === user.localId;
     if (!ownsChange) return new Response("Forbidden", { status: 403 });
 
-    // One email per slot / user / action per hour, so a valid booking can't be replayed to spam.
+    // One email per actual change to the slot, so a booking can't be replayed to spam, while booking,
+    // cancelling and booking again still sends all three. At most 10 emails per user per hour.
     const cache = caches.default;
-    const dedupeKey = new Request(`https://cache.internal/${service}/${body.slotId}/${user.localId}`);
+    const dedupeKey = new Request(
+      `https://cache.internal/${service}/${body.slotId}/${user.localId}/${encodeURIComponent(slot.updateTime)}`
+    );
     if (await cache.match(dedupeKey)) return jsonResponse({ ok: true, duplicate: true });
+    const limitKey = new Request(`https://cache.internal/confession-rate/${user.localId}`);
+    const hit = await cache.match(limitKey);
+    const sent = hit ? parseInt(await hit.text(), 10) || 0 : 0;
+    if (sent >= 10) return new Response("Too many requests", { status: 429 });
+    await cache.put(limitKey, new Response(String(sent + 1), { headers: { "Cache-Control": "max-age=3600" } }));
     await cache.put(dedupeKey, new Response("1", { headers: { "Cache-Control": "max-age=3600" } }));
 
     when = formatSlotTime(slot.dateTime);
@@ -505,6 +568,7 @@ async function fetchConfessionSlot(slotId, env) {
     bookedBy: f.bookedBy?.stringValue ?? null,
     cancelledBy: f.cancelledBy?.stringValue ?? null,
     dateTime: f.dateTime?.timestampValue ?? null,
+    updateTime: doc.updateTime ?? "",
   };
 }
 
@@ -627,6 +691,26 @@ function isNumericID(s) {
 
 function clip(value, max) {
   return String(value ?? "").slice(0, max);
+}
+
+/// Clips a form value bound for the Google Sheet. A leading = + - @ would be run as a formula there
+/// (which could leak other members' details), so such values are marked as plain text.
+function sheetText(value, max) {
+  const text = clip(value, max).trim();
+  return /^[=+\-@]/.test(text) ? `'${text}` : text;
+}
+
+function decodeEntities(s) {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(parseInt(n)))
+    .replace(/&rsquo;/gi, "’")
+    .replace(/&lsquo;/gi, "‘")
+    .replace(/&rdquo;/gi, "”")
+    .replace(/&ldquo;/gi, "“")
+    .replace(/&amp;/gi, "&")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\u0092/g, "’")
+    .replace(/\uFFFD/g, "’");
 }
 
 function escapeHtml(str) {

@@ -1,5 +1,22 @@
 # St. Julitta iOS App — Update History
 
+## Bug Fixes & Reliability
+**Unreleased**
+- Recordings: playlists now load past the first 50 videos, and search covers the whole playlist
+- Sermon MP3 downloads save correctly, and a failed download can be retried
+- Hymns, newsletters and sermon audio folders with more than 100 files are no longer cut off
+- Turning reminders off and on no longer moves them to midnight, and leftover midnight reminders are cleared when the app opens
+- Finished audio tracks start from the beginning next time; the play button follows interruptions such as phone calls
+- Recordings, Hymns Corner and New Members always show a back button
+- New member form: removing a family member no longer risks a crash; a name is required before submitting
+- Confessions: all of your bookings can be cancelled, a failed cancellation shows a message, and recurring schedules no longer create duplicate slots
+- The app no longer waits for the App Store version check before opening
+- The live stream no longer restarts while you watch, and the widget no longer shows past events when offline
+- Worker: live-stream check no longer uses the limited YouTube search quota; safer new member form handling; failed Q&A lookups are not cached
+- Added offline worker tests (`node --test scripts/worker.test.mjs`) and app regression tests
+
+---
+
 ## Diocese Events Tab & Admin Camp Management
 **PR #35 · `diocese-tab-and-confession-hub`**
 - Added a **Diocese** tab (5th tab) showing diocesan camp events with expandable cards — each card displays the camp theme, scripture verse, who it's for, location (tappable → Google Maps), cost, registration window, contact phone, and a **Register Now** button

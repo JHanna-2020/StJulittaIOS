@@ -1,9 +1,7 @@
 import SwiftUI
 import FirebaseCore
 import FirebaseMessaging
-#if canImport(FirebaseAppCheck)
 import FirebaseAppCheck
-#endif
 import UserNotifications
 
 // MARK: - App Delegate (Push Notifications Setup)
@@ -13,13 +11,12 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // App Check must be configured before FirebaseApp.configure().
-        #if canImport(FirebaseAppCheck)
         AppCheck.setAppCheckProviderFactory(StJulittaAppCheckFactory())
-        #endif
         FirebaseApp.configure()
 
         // Give this device an anonymous identity up front so confession bookings can be tied to it.
         Task { _ = try? await AuthSession.currentUser() }
+        Task { await ReminderScheduler.repair() }
 
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }

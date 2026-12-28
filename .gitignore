@@ -26,3 +26,6 @@ App.xcodeproj/project.xcworkspace/xcshareddata/*
 !App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
 !App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
+# Local codebase map (graphify)
+graphify-out/

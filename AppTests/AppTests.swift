@@ -6,11 +6,101 @@
 //
 
 import XCTest
+import UserNotifications
 @testable import App
 
 // Integration tests — hit the live worker API.
 // Run with Cmd+U in Xcode (or Product > Test).
 // The comprehensive test is skipped by default; remove the throw to enable it.
+
+// Fast, offline checks for bugs that have been fixed before.
+@MainActor
+final class RegressionTests: XCTestCase {
+
+    // Turning reminders off and on used to move untouched reminders to midnight.
+    func testReminderDefaultTimes() {
+        XCTAssertEqual(ReminderScheduler.configs.map(\.defaultTime), [7, 12, 18, 20].map { $0 * 3600 })
+    }
+
+    func testRepairKeepsConfessionReminders() {
+        XCTAssertEqual(
+            ReminderScheduler.idsToClear(["eveningPrayer_3", "oldBibleReading", "confessionReminder", "confessionReminder_abc"]),
+            ["eveningPrayer_3", "oldBibleReading"])
+    }
+
+    // Needs notifications allowed for the app on the simulator; skipped otherwise.
+    // Midnight reminders left by older versions used to keep firing next to the real ones.
+    func testRepairRemovesLeftoverMidnightReminders() async throws {
+        let center = UNUserNotificationCenter.current()
+        guard try await center.requestAuthorization(options: [.alert, .provisional]) else {
+            throw XCTSkip("Notifications are not allowed on this simulator")
+        }
+        let ud = UserDefaults.standard
+        let keys = ReminderScheduler.configs.flatMap { [$0.enabledKey, $0.timeKey, $0.daysKey] } + ["reminderNotificationsEnabled"]
+        let saved = keys.map { ($0, ud.object(forKey: $0)) }
+        defer {
+            for (key, value) in saved { ud.set(value, forKey: key) }
+            ReminderScheduler.rescheduleAll()
+            center.removePendingNotificationRequests(withIdentifiers: ["confessionReminder_test"])
+        }
+        keys.forEach(ud.removeObject)
+        ud.set(true, forKey: "reminderEveningPrayerEnabled")
+        ud.set(true, forKey: "reminderBibleReadingEnabled")
+
+        // One under a current ID, one under an ID the app no longer knows, and one that must survive.
+        for id in ["eveningPrayer_3", "oldBibleReading", "confessionReminder_test"] {
+            let content = UNMutableNotificationContent()
+            content.title = id
+            let midnight = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 0, minute: 0), repeats: true)
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: midnight))
+        }
+
+        await ReminderScheduler.repair()
+
+        let pending = await center.pendingNotificationRequests()
+        let hours = Dictionary(uniqueKeysWithValues: pending.map {
+            ($0.identifier, ($0.trigger as? UNCalendarNotificationTrigger)?.dateComponents.hour)
+        })
+        XCTAssertNotNil(hours["confessionReminder_test"])
+        let reminders = hours.filter { $0.key != "confessionReminder_test" }
+        XCTAssertEqual(reminders.count, 14)
+        for (id, hour) in reminders { XCTAssertEqual(hour, id.hasPrefix("eveningPrayer") ? 18 : 20, id) }
+    }
+
+    // Opening the admin page on the schedule's own weekday used to duplicate the last day's slots.
+    func testRecurringSlotsAreNotDuplicated() throws {
+        let cal = Calendar.current
+        let schedule = RecurringSchedule(id: "s", dayOfWeek: 7, startHour: 17, startMinute: 0, endHour: 18, endMinute: 0)
+        let saturday = try XCTUnwrap(cal.date(from: DateComponents(year: 2027, month: 1, day: 9, hour: 9)))
+        var slots: [Date] = []
+        for minutes in [0, 5, 10] {
+            let now = saturday.addingTimeInterval(Double(minutes) * 60)
+            let end = try XCTUnwrap(cal.date(byAdding: .weekOfYear, value: 4, to: now))
+            // Same range the app asks Firestore for.
+            let existing = slots.filter { $0 >= now && $0 <= end }
+            slots += RecurringSchedule.missingSlots(for: [schedule], existing: existing, from: now, through: end)
+        }
+        XCTAssertEqual(slots.count, 16)
+        XCTAssertEqual(Set(slots).count, 16)
+    }
+
+    func testUpdateVersionComparison() {
+        XCTAssertTrue(AppUpdateChecker.isUpdateAvailable(current: "1.9", latest: "1.10"))
+        XCTAssertFalse(AppUpdateChecker.isUpdateAvailable(current: "1.8", latest: "1.8"))
+    }
+
+    func testDriveResponseReadsNextPageToken() throws {
+        let json = Data(#"{"nextPageToken":"abc","files":[{"id":"1","name":"a.mp3","mimeType":"audio/mpeg"}]}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(DriveResponse.self, from: json).nextPageToken, "abc")
+    }
+
+    func testNewslettersSortNewestFirst() {
+        let files = ["Newsletter_1_4_26.pdf", "Newsletter_11.15.2026.pdf", "Undated.pdf"]
+            .map { DriveFile(id: $0, name: $0, mimeType: "application/pdf") }
+        XCTAssertEqual(DriveService.sortedNewestFirst(files).map(\.name),
+                       ["Newsletter_11.15.2026.pdf", "Newsletter_1_4_26.pdf", "Undated.pdf"])
+    }
+}
 
 @MainActor
 final class DiocesanQATests: XCTestCase {
@@ -111,5 +201,29 @@ final class DiocesanQATests: XCTestCase {
 
         XCTAssertTrue(mismatches.isEmpty,
                       "Question count mismatches:\n" + mismatches.sorted().joined(separator: "\n"))
+    }
+}
+
+// Offline checks for the audio player's skip buttons.
+@MainActor
+final class AudioPlayerSkipTests: XCTestCase {
+
+    // Skipping before the track length had loaded used to jump back to 0:01.
+    func testSkipBeforeDurationLoads() {
+        let vm = AudioPlayerViewModel()
+        vm.currentTime = 600
+        vm.seek(by: 15)
+        XCTAssertEqual(vm.currentTime, 615)
+    }
+
+    func testSkipStaysInsideTrack() {
+        let vm = AudioPlayerViewModel()
+        vm.duration = 100
+        vm.currentTime = 95
+        vm.seek(by: 15)
+        XCTAssertEqual(vm.currentTime, 100)
+        vm.currentTime = 5
+        vm.seek(by: -15)
+        XCTAssertEqual(vm.currentTime, 0)
     }
 }

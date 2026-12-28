@@ -424,8 +424,12 @@ struct AdminNotificationView: View {
                                 docData["attachmentURL"] = url
                                 docData["attachmentType"] = type
                             }
-                            Firestore.firestore().collection("notifications").addDocument(data: docData)
-                            loadRecent()
+                            Firestore.firestore().collection("notifications").addDocument(data: docData) { error in
+                                if let error {
+                                    sendState = .failure("The notification was sent, but it couldn't be saved to the Announcements page: \(error.localizedDescription)")
+                                }
+                                loadRecent()
+                            }
                         } else if let data, let responseString = String(data: data, encoding: .utf8) {
                             sendState = .failure("\(responseString) (\(status))")
                         } else {
@@ -726,7 +730,7 @@ struct AdminResourceView: View {
                             .background(Color(.systemGroupedBackground))
                             .cornerRadius(10)
 
-                        TextField("Android URL (Play Store)", text: $androidUrlString)
+                        TextField("Android URL (Play Store, optional)", text: $androidUrlString)
                             .font(.system(size: fontSize))
                             .keyboardType(.URL)
                             .autocapitalization(.none)
@@ -747,11 +751,11 @@ struct AdminResourceView: View {
                             .font(.system(size: fontSize, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
-                            .background(title.isEmpty || (urlString.isEmpty && androidUrlString.isEmpty) ? Color.gray : Color.accentColor)
+                            .background(title.isEmpty || urlString.isEmpty ? Color.gray : Color.accentColor)
                             .foregroundColor(.white)
                             .cornerRadius(12)
                     }
-                    .disabled(title.isEmpty || (urlString.isEmpty && androidUrlString.isEmpty))
+                    .disabled(title.isEmpty || urlString.isEmpty)
                 }
                 .padding(18)
                 .background(Color(.secondarySystemGroupedBackground))
@@ -808,15 +812,17 @@ struct AdminResourceView: View {
         let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
         let trimmedURL = urlString.trimmingCharacters(in: .whitespaces)
         let trimmedAndroid = androidUrlString.trimmingCharacters(in: .whitespaces)
-        if !trimmedURL.isEmpty && !trimmedURL.hasPrefix("http") {
-            errorMessage = "iOS URL must start with https://"
+        if !trimmedURL.lowercased().hasPrefix("https://") {
+            errorMessage = "An iOS URL starting with https:// is required."
             return
         }
-        if !trimmedAndroid.isEmpty && !trimmedAndroid.hasPrefix("http") {
+        if !trimmedAndroid.isEmpty && !trimmedAndroid.lowercased().hasPrefix("https://") {
             errorMessage = "Android URL must start with https://"
             return
         }
-        store.add(title: trimmedTitle, url: trimmedURL, androidUrl: trimmedAndroid)
+        store.add(title: trimmedTitle, url: trimmedURL, androidUrl: trimmedAndroid) { error in
+            if let error { errorMessage = "Couldn't add the resource: \(error.localizedDescription)" }
+        }
         title = ""
         urlString = ""
         androidUrlString = ""

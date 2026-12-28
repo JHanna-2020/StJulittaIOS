@@ -20,6 +20,7 @@ private struct WidgetEvent: Codable {
     let summary: String
     let dateString: String
     let location: String?
+    let start: Date?
 }
 
 // MARK: - Main View
@@ -526,15 +527,14 @@ class CalendarService: ObservableObject {
         let display = DateFormatter()
         display.dateStyle = .medium
         display.timeStyle = .short
-        var dateString = ""
-        if let dt = event.start.dateTime, let d = parseEventDateTime(dt) {
-            dateString = display.string(from: d)
-        }
+        let start = event.start.parsedDateTime
+        let dateString = start.map(display.string(from:)) ?? ""
 
         let widgetEvent = WidgetEvent(
             summary: event.summary ?? "Church Event",
             dateString: dateString,
-            location: event.location
+            location: event.location,
+            start: start
         )
         if let encoded = try? JSONEncoder().encode(widgetEvent) {
             UserDefaults(suiteName: "group.com.StJulittaPearland.app")?.set(encoded, forKey: "widget_next_event")

@@ -47,6 +47,7 @@ final class QAService: ObservableObject {
         do {
             let data = try await post(["service": "dioceseQACategories"])
             let fresh = try JSONDecoder().decode([QACategory].self, from: data)
+            guard !fresh.isEmpty else { return } // don't replace good cached topics with a failed scrape
             categories = fresh
             UserDefaults.standard.set(try? JSONEncoder().encode(fresh), forKey: cacheKey)
             UserDefaults.standard.set(Date(), forKey: cacheDateKey)

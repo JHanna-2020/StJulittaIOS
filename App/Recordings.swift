@@ -8,11 +8,15 @@ class PlaylistStore: ObservableObject {
     @Published var dynamicPlaylists: [YouTubePlaylist] = []
 
     private let db = Firestore.firestore()
+    private var listener: ListenerRegistration?
+
+    deinit { listener?.remove() }
 
     func load() {
-        db.collection("playlists")
+        guard listener == nil else { return }
+        listener = db.collection("playlists")
             .order(by: "createdAt")
-            .addSnapshotListener { snapshot, _ in
+            .addSnapshotListener { [weak self] snapshot, _ in
                 guard let snapshot else { return }
                 let playlists = snapshot.documents.compactMap { doc -> YouTubePlaylist? in
                     guard let title = doc["title"] as? String,
@@ -25,7 +29,7 @@ class PlaylistStore: ObservableObject {
                     )
                 }
                 DispatchQueue.main.async {
-                    self.dynamicPlaylists = playlists
+                    self?.dynamicPlaylists = playlists
                 }
             }
     }
@@ -57,54 +61,52 @@ struct Recordings: View {
     @StateObject private var store = PlaylistStore()
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 20) {
-                    ForEach(store.allPlaylists) { playlist in
-                        NavigationLink {
-                            SermonPlaylistView(
-                                title: playlist.title,
-                                playlistId: playlist.playlistId
-                            )
-                        } label: {
-                            VStack {
-                                if let imageURL = playlist.imageURL, let url = URL(string: imageURL) {
-                                    AsyncImage(url: url) { image in
-                                        image.resizable().scaledToFit()
-                                    } placeholder: {
-                                        ProgressView()
-                                    }
-                                    .frame(width: 100, height: 100)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                                } else if UIImage(named: playlist.title) != nil {
-                                    Image(playlist.title)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 100)
-                                } else {
-                                    Image(systemName: "play.rectangle.fill")
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: 100, height: 70)
-                                        .foregroundColor(.red)
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 20) {
+                ForEach(store.allPlaylists) { playlist in
+                    NavigationLink {
+                        SermonPlaylistView(
+                            title: playlist.title,
+                            playlistId: playlist.playlistId
+                        )
+                    } label: {
+                        VStack {
+                            if let imageURL = playlist.imageURL, let url = URL(string: imageURL) {
+                                AsyncImage(url: url) { image in
+                                    image.resizable().scaledToFit()
+                                } placeholder: {
+                                    ProgressView()
                                 }
-
-                                Text(playlist.title)
-                                    .font(.system(size: appFontSize + 2, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                    .multilineTextAlignment(.center)
-                                    .padding(12)
-                                    .background(Color(.systemGray6))
-                                    .cornerRadius(12)
+                                .frame(width: 100, height: 100)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            } else if UIImage(named: playlist.title) != nil {
+                                Image(playlist.title)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 100)
+                            } else {
+                                Image(systemName: "play.rectangle.fill")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 100, height: 70)
+                                    .foregroundColor(.red)
                             }
+
+                            Text(playlist.title)
+                                .font(.system(size: appFontSize + 2, weight: .semibold))
+                                .foregroundColor(.primary)
+                                .multilineTextAlignment(.center)
+                                .padding(12)
+                                .background(Color(.systemGray6))
+                                .cornerRadius(12)
                         }
                     }
                 }
-                .padding(.horizontal, 36)
-                .padding(.vertical, 24)
             }
-            .navigationTitle("Recordings")
-            .onAppear { store.load() }
+            .padding(.horizontal, 36)
+            .padding(.vertical, 24)
         }
+        .navigationTitle("Recordings")
+        .onAppear { store.load() }
     }
 }

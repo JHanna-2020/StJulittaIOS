@@ -55,9 +55,7 @@ class AudioPlayerViewModel: ObservableObject {
     }
 
     func loadTrack(url: URL, title: String, fileID: String) {
-        if !self.fileID.isEmpty && !trackFinished {
-            UserDefaults.standard.set(currentTime, forKey: "playpos_\(self.fileID)")
-        }
+        savePosition()
         removeTimeObserver()
         removePlaybackEndObserver()
 
@@ -100,6 +98,8 @@ class AudioPlayerViewModel: ObservableObject {
         Task {
             let durationTime = try? await item.asset.load(.duration)
             let seconds = CMTimeGetSeconds(durationTime ?? .zero)
+            // The track may have changed while this was loading.
+            guard item === self.player?.currentItem else { return }
             if seconds.isFinite && seconds > 0 {
                 self.duration = seconds
                 self.updateNowPlaying()
@@ -136,14 +136,38 @@ class AudioPlayerViewModel: ObservableObject {
         statusCancellable = player.publisher(for: \.timeControlStatus)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] status in
-                self?.isLoading = (status == .waitingToPlayAtSpecifiedRate)
+                guard let self else { return }
+                self.isLoading = (status == .waitingToPlayAtSpecifiedRate)
+                // Follow the player, so a phone call or unplugged headphones shows as paused.
+                let playing = status != .paused
+                if self.isPlaying != playing {
+                    self.isPlaying = playing
+                    self.updateNowPlaying()
+                }
             }
+    }
+
+    /// Remembers where to resume. A finished track starts over next time instead of
+    /// reopening at its last second (which would skip straight to the next track).
+    private func savePosition() {
+        guard !fileID.isEmpty else { return }
+        let key = "playpos_\(fileID)"
+        if trackFinished || (duration > 10 && currentTime >= duration - 3) {
+            UserDefaults.standard.removeObject(forKey: key)
+        } else {
+            UserDefaults.standard.set(currentTime, forKey: key)
+        }
     }
 
     // MARK: - Controls
 
     func togglePlay() {
         guard let player else { return }
+        if trackFinished {
+            trackFinished = false
+            currentTime = 0
+            player.seek(to: .zero)
+        }
         if isPlaying {
             player.pause()
         } else {
@@ -159,12 +183,17 @@ class AudioPlayerViewModel: ObservableObject {
     }
 
     func seek(to time: Double) {
+        trackFinished = false
+        currentTime = time
         player?.seek(to: CMTime(seconds: time, preferredTimescale: CMTimeScale(NSEC_PER_SEC)))
         updateNowPlaying()
     }
 
     func seek(by seconds: Double) {
-        let newTime = max(0, min(currentTime + seconds, duration))
+        // Until the real length has loaded, `duration` is a placeholder of 1 second;
+        // clamping to it would throw the listener back to the start.
+        let end = duration > 1 ? duration : .infinity
+        let newTime = max(0, min(currentTime + seconds, end))
         currentTime = newTime
         seek(to: newTime)
     }
@@ -177,12 +206,10 @@ class AudioPlayerViewModel: ObservableObject {
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             guard let self else { return }
             Task { @MainActor in
-                guard !self.isScrubbing else { return }
+                guard !self.isScrubbing, time.seconds.isFinite else { return }
                 self.currentTime = time.seconds
                 self.updateNowPlaying()
-                if !self.fileID.isEmpty {
-                    UserDefaults.standard.set(time.seconds, forKey: "playpos_\(self.fileID)")
-                }
+                self.savePosition()
             }
         }
     }
@@ -207,9 +234,7 @@ class AudioPlayerViewModel: ObservableObject {
 
         cmd.playCommand.addTarget { [weak self] _ in
             guard let self else { return .commandFailed }
-            self.player?.playImmediately(atRate: self.playbackRate)
-            self.isPlaying = true
-            self.updateNowPlaying()
+            if !self.isPlaying { self.togglePlay() } // also restarts a finished track
             return .success
         }
 
@@ -286,9 +311,7 @@ class AudioPlayerViewModel: ObservableObject {
     func cleanup() {
         player?.pause()
         cancelSleepTimer()
-        if !fileID.isEmpty {
-            UserDefaults.standard.set(currentTime, forKey: "playpos_\(fileID)")
-        }
+        savePosition()
         removeTimeObserver()
         removePlaybackEndObserver()
         statusCancellable?.cancel()

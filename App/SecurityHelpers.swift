@@ -3,10 +3,8 @@ import ImageIO
 import Security
 import UIKit
 import FirebaseAuth
-#if canImport(FirebaseAppCheck)
 import FirebaseAppCheck
 import FirebaseCore
-#endif
 
 // MARK: - Auth Session
 
@@ -29,7 +27,6 @@ enum AuthSession {
 
 // MARK: - App Check
 
-#if canImport(FirebaseAppCheck)
 final class StJulittaAppCheckFactory: NSObject, AppCheckProviderFactory {
     func createProvider(with app: FirebaseApp) -> AppCheckProvider? {
         #if DEBUG
@@ -39,7 +36,6 @@ final class StJulittaAppCheckFactory: NSObject, AppCheckProviderFactory {
         #endif
     }
 }
-#endif
 
 // MARK: - Worker Client
 
@@ -52,11 +48,9 @@ enum WorkerClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-        #if canImport(FirebaseAppCheck)
         if let token = try? await AppCheck.appCheck().token(forcingRefresh: false) {
             request.setValue(token.token, forHTTPHeaderField: "X-Firebase-AppCheck")
         }
-        #endif
         return request
     }
 

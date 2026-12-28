@@ -66,6 +66,9 @@ struct SermonPlaylistView: View {
                                 .foregroundColor(.primary)
                         }
                     }
+                    .onAppear {
+                        if video.id == api.videos.last?.id { api.fetchVideos() }
+                    }
                 }
             }
         }
@@ -79,12 +82,19 @@ struct SermonPlaylistView: View {
             }
         }
         .onAppear {
-            api.fetchVideos()
+            if api.videos.isEmpty { api.fetchVideos() }
             driveService.fetchFiles(folderID: Config.sermonsFolder)
+        }
+        // Searching has to cover the whole playlist, so load the remaining pages while a search is active.
+        .onChange(of: searchText) { _, text in
+            if !text.isEmpty { api.fetchVideos() }
+        }
+        .onChange(of: api.videos.count) {
+            if !searchText.isEmpty { api.fetchVideos() }
         }
         .onChange(of: driveService.files) { _, files in
             let audioFiles = files.filter { $0.mimeType.contains("audio") }
-            let pairs: [(String, DriveFile)] = audioFiles.map { ($0.nameWithoutExtension.lowercased(), $0) }
+            let pairs: [(String, DriveFile)] = audioFiles.map { ($0.nameWithoutExtension.trimmingCharacters(in: .whitespaces).lowercased(), $0) }
             audioLookup = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
         }
     }

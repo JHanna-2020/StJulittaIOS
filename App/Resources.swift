@@ -26,11 +26,15 @@ struct DynamicResource: Identifiable {
 class ResourceStore: ObservableObject {
     @Published var dynamicResources: [DynamicResource] = []
     private let db = Firestore.firestore()
+    private var listener: ListenerRegistration?
+
+    deinit { listener?.remove() }
 
     func load() {
-        db.collection("resources")
+        guard listener == nil else { return }
+        listener = db.collection("resources")
             .order(by: "createdAt")
-            .addSnapshotListener { snapshot, _ in
+            .addSnapshotListener { [weak self] snapshot, _ in
                 guard let snapshot else { return }
                 //  FIXED: Added explicit return type path '-> DynamicResource?'
                 let resources = snapshot.documents.compactMap { doc -> DynamicResource? in
@@ -44,19 +48,19 @@ class ResourceStore: ObservableObject {
                     )
                 }
                 DispatchQueue.main.async {
-                    self.dynamicResources = resources
+                    self?.dynamicResources = resources
                 }
             }
     }
 
-    func add(title: String, url: String, androidUrl: String = "") {
+    func add(title: String, url: String, androidUrl: String = "", completion: @escaping (Error?) -> Void) {
         var data: [String: Any] = [
             "title": title,
             "url": url,
             "createdAt": FieldValue.serverTimestamp()
         ]
         if !androidUrl.isEmpty { data["androidUrl"] = androidUrl }
-        db.collection("resources").addDocument(data: data)
+        db.collection("resources").addDocument(data: data, completion: completion)
     }
 
     func delete(_ resource: DynamicResource) {

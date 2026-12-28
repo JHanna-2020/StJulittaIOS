@@ -51,7 +51,10 @@ class CampStore: ObservableObject {
     @Published var camps: [DiocesanEvent] = []
     private var listener: ListenerRegistration?
 
+    deinit { listener?.remove() }
+
     func load() {
+        guard listener == nil else { return }
         listener = Firestore.firestore()
             .collection("diocesanCamps")
             .order(by: "createdAt", descending: false)
