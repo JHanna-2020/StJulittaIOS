@@ -479,6 +479,7 @@ async function handleConfessionEmail(service, body, env) {
   const name = clip(body.name, 100);
   const phone = clip(body.phone, 30);
   let when;
+  let markSent = async () => {};
 
   const user = await lookupFirebaseUser(body.token, env);
   if (user) {
@@ -502,7 +503,7 @@ async function handleConfessionEmail(service, body, env) {
     const sent = hit ? parseInt(await hit.text(), 10) || 0 : 0;
     if (sent >= 10) return new Response("Too many requests", { status: 429 });
     await cache.put(limitKey, new Response(String(sent + 1), { headers: { "Cache-Control": "max-age=3600" } }));
-    await cache.put(dedupeKey, new Response("1", { headers: { "Cache-Control": "max-age=3600" } }));
+    markSent = () => cache.put(dedupeKey, new Response("1", { headers: { "Cache-Control": "max-age=3600" } }));
 
     when = formatSlotTime(slot.dateTime);
   } else if (env.ALLOW_LEGACY_EMAIL === "true") {
@@ -550,6 +551,9 @@ async function handleConfessionEmail(service, body, env) {
   });
   if (!emailRes.ok) {
     console.error("Resend failed", emailRes.status, await emailRes.text());
+  } else {
+    // Only after it really went out, so the app can retry a failed one.
+    await markSent();
   }
   return jsonResponse({ ok: emailRes.ok }, emailRes.ok ? 200 : 502);
 }
@@ -617,6 +621,8 @@ async function getAppCheckJWKS() {
   // Google recommends caching the JWKS for no more than 6 hours.
   if (appCheckJWKS && Date.now() - appCheckJWKSFetchedAt < 6 * 3600 * 1000) return appCheckJWKS;
   const res = await fetch("https://firebaseappcheck.googleapis.com/v1/jwks");
+  // Never keep an error answer: it would refuse every request until the cache expires.
+  if (!res.ok) throw new Error(`App Check keys returned ${res.status}`);
   appCheckJWKS = await res.json();
   appCheckJWKSFetchedAt = Date.now();
   return appCheckJWKS;

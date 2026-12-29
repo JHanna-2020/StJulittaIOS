@@ -44,10 +44,12 @@ private enum ConfessionReminder {
 
 /// Asks the worker to email the priest about a booking change. The worker checks the
 /// caller's ID token against the slot's `bookedBy` / `cancelledBy` before sending.
-private func sendConfessionEmail(service: String, slot: ConfessionSlot, name: String, phone: String) {
-    Task {
+/// Tries twice. False means the church was not told: this email is the only place the name and phone go.
+private func sendConfessionEmail(service: String, slot: ConfessionSlot, name: String, phone: String) async -> Bool {
+    for attempt in 1...2 {
+        if attempt > 1 { try? await Task.sleep(for: .seconds(2)) }
         let token = try? await Auth.auth().currentUser?.getIDToken()
-        _ = try? await WorkerClient.post([
+        var request = await WorkerClient.request(payload: [
             "service": service,
             "slotId": slot.id,
             "token": token ?? "",
@@ -55,7 +57,11 @@ private func sendConfessionEmail(service: String, slot: ConfessionSlot, name: St
             "phone": phone,
             "dateTime": fullDateFormatter.string(from: slot.dateTime)
         ])
+        request.timeoutInterval = 15
+        if let (_, response) = try? await URLSession.shared.data(for: request),
+           (response as? HTTPURLResponse)?.statusCode == 200 { return true }
     }
+    return false
 }
 
 /// Booker name and phone live in the Keychain, not UserDefaults.
@@ -86,6 +92,46 @@ private enum BookerContact {
     }
 }
 
+/// Confession times are at the church, so they are created and shown in its time zone, not the phone's.
+let churchCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/Chicago") ?? .current
+    return calendar
+}()
+
+/// Creates the slots the schedules call for that don't exist yet, and reports how many were added.
+/// Fails when offline: without the server's list we can't tell which slots exist.
+private func createMissingSlots(for schedules: [RecurringSchedule], from start: Date, through end: Date,
+                                completion: @escaping (Int, Error?) -> Void) {
+    let db = Firestore.firestore()
+    let collection = db.collection("confession_slots")
+    collection
+        .whereField("dateTime", isGreaterThanOrEqualTo: Timestamp(date: start))
+        .whereField("dateTime", isLessThanOrEqualTo: Timestamp(date: end))
+        .getDocuments(source: .server) { snapshot, error in
+            guard let snapshot else { return completion(0, error) }
+            let existing = snapshot.documents.compactMap { ($0["dateTime"] as? Timestamp)?.dateValue() }
+            let missing = RecurringSchedule.missingSlots(for: schedules, existing: existing, from: start, through: end)
+            guard !missing.isEmpty else { return completion(0, nil) }
+
+            // The time is the document ID, so two admins adding slots at once can't create the same time twice.
+            db.runTransaction({ transaction, errorPointer -> Any? in
+                do {
+                    let new = try missing
+                        .map { (date: $0, ref: collection.document(String(Int($0.timeIntervalSince1970)))) }
+                        .filter { try !transaction.getDocument($0.ref).exists }
+                    for slot in new { transaction.setData(emptySlotData(for: slot.date), forDocument: slot.ref) }
+                    return new.count
+                } catch {
+                    errorPointer?.pointee = error as NSError
+                    return nil
+                }
+            }) { count, error in
+                completion(count as? Int ?? 0, error)
+            }
+        }
+}
+
 private func emptySlotData(for date: Date) -> [String: Any] {
     [
         "dateTime": Timestamp(date: date),
@@ -100,6 +146,7 @@ private let fullDateFormatter: DateFormatter = {
     let f = DateFormatter()
     f.dateStyle = .full
     f.timeStyle = .short
+    f.timeZone = churchCalendar.timeZone
     return f
 }()
 
@@ -154,7 +201,7 @@ struct RecurringSchedule: Identifiable {
     /// whole range from `now` through `end`, so nothing is returned outside it.
     static func missingSlots(for schedules: [RecurringSchedule], existing: [Date],
                              from now: Date, through end: Date) -> [Date] {
-        let cal = Calendar.current
+        let cal = churchCalendar
         var existingMinutes = Set(existing.map { Int($0.timeIntervalSinceReferenceDate / 60) })
         var missing: [Date] = []
         for schedule in schedules {
@@ -284,6 +331,7 @@ struct ConfessionsView: View {
     @StateObject private var store = ConfessionStore()
     @State private var selectedSlot: ConfessionSlot?
     @State private var showCancelError = false
+    @State private var showCancelNotSent = false
 
     /// Matched by account, so someone with two bookings can see and cancel both.
     private func isMine(_ slot: ConfessionSlot) -> Bool {
@@ -296,6 +344,7 @@ struct ConfessionsView: View {
     private static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "EEEE, MMM d"
+        f.timeZone = churchCalendar.timeZone
         return f
     }()
 
@@ -360,6 +409,11 @@ struct ConfessionsView: View {
         } message: {
             Text("Your appointment is still booked. Please check your connection and try again, or contact the church.")
         }
+        .alert("Appointment Cancelled", isPresented: $showCancelNotSent) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("We couldn't let the church know automatically. Please contact the church to tell them.")
+        }
         .onAppear { store.startListening() }
         .onDisappear { store.stopListening() }
     }
@@ -376,8 +430,11 @@ struct ConfessionsView: View {
             // Keep the contact details while another booking may still need them.
             if !store.slots.contains(where: { $0.id != slot.id && isMine($0) }) { BookerContact.clear() }
             ConfessionReminder.cancel(slotID: slot.id, includingLegacy: wasLatestBooking)
-            sendConfessionEmail(service: "confessionCancellation", slot: slot,
-                                name: contact.name, phone: contact.phone)
+            Task {
+                let sent = await sendConfessionEmail(service: "confessionCancellation", slot: slot,
+                                                     name: contact.name, phone: contact.phone)
+                if !sent { showCancelNotSent = true }
+            }
         }
     }
 }
@@ -396,6 +453,7 @@ private struct SlotRow: View {
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "h:mm a"
+        f.timeZone = churchCalendar.timeZone
         return f
     }()
 
@@ -469,6 +527,7 @@ private struct BookingSheet: View {
     @State private var phone = ""
     @State private var isBooking = false
     @State private var isSuccess = false
+    @State private var churchWasTold = true
     @State private var errorMessage = ""
 
     var body: some View {
@@ -499,6 +558,12 @@ private struct BookingSheet: View {
                                 .font(.system(size: fontSize - 1))
                                 .foregroundColor(.secondary)
                                 .multilineTextAlignment(.center)
+                            if !churchWasTold {
+                                Text("We couldn't send your name and phone number to the church. Please contact the church so they know this appointment is yours.")
+                                    .font(.system(size: fontSize - 1, weight: .semibold))
+                                    .foregroundColor(.red)
+                                    .multilineTextAlignment(.center)
+                            }
                         }
                         .padding(.top, 20)
                     } else {
@@ -561,9 +626,12 @@ private struct BookingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
+                        .disabled(isBooking)
                 }
             }
         }
+        // Closing now would hide whether the church got the details.
+        .interactiveDismissDisabled(isBooking)
     }
 
     private var canBook: Bool {
@@ -578,17 +646,22 @@ private struct BookingSheet: View {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         let trimmedPhone = phone.trimmingCharacters(in: .whitespaces)
         store.book(slot: slot) { error in
-            isBooking = false
             if let error {
+                isBooking = false
                 errorMessage = error.localizedDescription
             } else {
                 BookerContact.save(name: trimmedName, phone: trimmedPhone)
                 onBooked(slot.id)
                 ConfessionReminder.schedule(for: slot.dateTime, slotID: slot.id)
-                sendConfessionEmail(service: "confessionEmail", slot: slot,
-                                    name: trimmedName, phone: trimmedPhone)
-                isSuccess = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { dismiss() }
+                Task {
+                    churchWasTold = await sendConfessionEmail(service: "confessionEmail", slot: slot,
+                                                              name: trimmedName, phone: trimmedPhone)
+                    isBooking = false
+                    isSuccess = true
+                    guard churchWasTold else { return } // leave the message up until they close it
+                    try? await Task.sleep(for: .seconds(2.5))
+                    dismiss()
+                }
             }
         }
     }
@@ -727,30 +800,9 @@ struct AdminConfessionsView: View {
 
     private func generateSlotsFromRecurring(_ schedules: [RecurringSchedule]) {
         guard !schedules.isEmpty else { return }
-        let cal = Calendar.current
         let now = Date()
-        guard let fourWeeksOut = cal.date(byAdding: .weekOfYear, value: 4, to: now) else { return }
-
-        Firestore.firestore()
-            .collection("confession_slots")
-            .whereField("dateTime", isGreaterThanOrEqualTo: Timestamp(date: now))
-            .whereField("dateTime", isLessThanOrEqualTo: Timestamp(date: fourWeeksOut))
-            .getDocuments(source: .server) { snapshot, _ in
-                // Without the server's list we can't tell which slots exist, so create nothing.
-                guard let snapshot else { return }
-                let existing = snapshot.documents.compactMap { ($0["dateTime"] as? Timestamp)?.dateValue() }
-                let slotsToCreate = RecurringSchedule.missingSlots(
-                    for: schedules, existing: existing, from: now, through: fourWeeksOut
-                )
-
-                guard !slotsToCreate.isEmpty else { return }
-                let db = Firestore.firestore()
-                let batch = db.batch()
-                for date in slotsToCreate {
-                    batch.setData(emptySlotData(for: date), forDocument: db.collection("confession_slots").document())
-                }
-                batch.commit { _ in }
-            }
+        guard let fourWeeksOut = churchCalendar.date(byAdding: .weekOfYear, value: 4, to: now) else { return }
+        createMissingSlots(for: schedules, from: now, through: fourWeeksOut) { _, _ in }
     }
 
     private func deleteSlot(_ slot: ConfessionSlot) {
@@ -769,10 +821,13 @@ private struct AdminSlotRow: View {
     let fontSize: Double
     let onDelete: () -> Void
 
+    @State private var showDeleteConfirm = false
+
     private static let slotFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateStyle = .medium
         f.timeStyle = .short
+        f.timeZone = churchCalendar.timeZone
         return f
     }()
 
@@ -791,7 +846,7 @@ private struct AdminSlotRow: View {
             Text(slot.isBooked ? "Booked" : "Open")
                 .font(.system(size: fontSize - 2, weight: .semibold))
                 .foregroundColor(slot.isBooked ? .orange : .green)
-            Button(role: .destructive, action: onDelete) {
+            Button(role: .destructive) { showDeleteConfirm = true } label: {
                 Image(systemName: "trash")
                     .foregroundColor(.red)
             }
@@ -800,6 +855,15 @@ private struct AdminSlotRow: View {
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground))
         .cornerRadius(12)
+        .confirmationDialog(slot.isBooked ? "Delete a booked appointment?" : "Delete this time?",
+                            isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+            Button(slot.isBooked ? "Delete Appointment" : "Delete Time", role: .destructive, action: onDelete)
+            Button("Keep", role: .cancel) {}
+        } message: {
+            if slot.isBooked {
+                Text("The app will not tell the person who booked it. Contact them first; their name and phone number are in the booking email.")
+            }
+        }
     }
 }
 
@@ -945,34 +1009,27 @@ struct AddAvailabilitySheet: View {
         errorMessage = ""
         isSaving = true
 
+        // The pickers show the phone's clock; what the admin picked is meant as church time.
         let cal = Calendar.current
-        let dateParts = cal.dateComponents([.year, .month, .day], from: selectedDate)
         let startParts = cal.dateComponents([.hour, .minute], from: startTime)
         let endParts = cal.dateComponents([.hour, .minute], from: endTime)
-
-        guard var current = cal.date(from: DateComponents(
-            year: dateParts.year, month: dateParts.month, day: dateParts.day,
-            hour: startParts.hour, minute: startParts.minute
-        )), let slotEnd = cal.date(from: DateComponents(
-            year: dateParts.year, month: dateParts.month, day: dateParts.day,
-            hour: endParts.hour, minute: endParts.minute
-        )) else {
-            errorMessage = "Could not build date from selection."
+        guard let dayStart = churchCalendar.date(from: cal.dateComponents([.year, .month, .day], from: selectedDate)),
+              let dayEnd = churchCalendar.date(byAdding: .day, value: 1, to: dayStart), dayEnd > Date() else {
+            errorMessage = "Choose today or a later date."
             isSaving = false
             return
         }
-
-        let db = Firestore.firestore()
-        let batch = db.batch()
-        while current.addingTimeInterval(15 * 60) <= slotEnd {
-            batch.setData(emptySlotData(for: current), forDocument: db.collection("confession_slots").document())
-            current = cal.date(byAdding: .minute, value: 15, to: current) ?? current
-        }
-
-        batch.commit { error in
+        let oneDay = RecurringSchedule(
+            id: "", dayOfWeek: churchCalendar.component(.weekday, from: dayStart),
+            startHour: startParts.hour ?? 0, startMinute: startParts.minute ?? 0,
+            endHour: endParts.hour ?? 0, endMinute: endParts.minute ?? 0
+        )
+        createMissingSlots(for: [oneDay], from: max(Date(), dayStart), through: dayEnd) { added, error in
             isSaving = false
             if let error {
                 errorMessage = error.localizedDescription
+            } else if added == 0 {
+                errorMessage = "Nothing was added. These times already exist or have passed."
             } else {
                 isPresented = false
             }

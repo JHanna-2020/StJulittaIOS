@@ -30,6 +30,7 @@ beforeEach(() => {
     const key = Object.keys(routes).find((k) => String(url).includes(k));
     if (!key) throw new Error("unexpected fetch: " + url);
     const value = routes[key];
+    if (value instanceof Response) return value.clone();
     return typeof value === "string" ? new Response(value) : Response.json(value);
   };
 });
@@ -105,6 +106,36 @@ test("booking again after cancelling still emails, but a replay does not", async
   routes["firestore.googleapis.com"] = slot("2026-01-01T00:05:00Z");
   await book();
   assert.equal(callsTo("resend").length, 2);
+});
+
+test("a booking email that failed can be sent again", async () => {
+  routes["accounts:lookup"] = { users: [{ localId: "u" }] };
+  routes["firestore.googleapis.com"] = { updateTime: "t", fields: { isBooked: { booleanValue: true }, bookedBy: { stringValue: "u" } } };
+  const book = () => post({ service: "confessionEmail", token: "t", slotId: "s1", name: "A", phone: "1" });
+  routes["api.resend.com"] = new Response("down", { status: 500 });
+  assert.equal((await book()).status, 502);
+  routes["api.resend.com"] = { id: "1" };
+  assert.deepEqual(await (await book()).json(), { ok: true });
+  assert.equal(callsTo("resend").length, 2);
+});
+
+test("an error from Google's App Check key server is not kept", async () => {
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k" };
+  const encode = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const head = encode({ alg: "RS256", typ: "JWT", kid: "k" }) + "." + encode({
+    iss: "https://firebaseappcheck.googleapis.com/1", aud: ["projects/1"], exp: Date.now() / 1000 + 3600 });
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, new TextEncoder().encode(head));
+  const token = head + "." + Buffer.from(signature).toString("base64url");
+  // "other" isn't a real service, so 400 means the request got past App Check.
+  const send = async () => (await worker.fetch(new Request("https://w.test/", {
+    method: "POST", body: JSON.stringify({ service: "other" }), headers: { "X-Firebase-AppCheck": token },
+  }), { ...env, FIREBASE_PROJECT_NUMBER: "1" })).status;
+  routes["jwks"] = Response.json({ error: { code: 503 } }, { status: 503 });
+  assert.equal(await send(), 401);
+  routes["jwks"] = { keys: [jwk] };
+  assert.equal(await send(), 400);
 });
 
 test("someone else's booking can't trigger an email", async () => {
