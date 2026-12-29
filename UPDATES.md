@@ -12,6 +12,8 @@
 - Recordings, Hymns Corner and New Members always show a back button
 - New member form: removing a family member no longer risks a crash; a name is required before submitting
 - Confessions: all of your bookings can be cancelled, a failed cancellation shows a message, and recurring schedules no longer create duplicate slots
+- Confessions: the app says so if your details couldn't be sent to the church; the same time can no longer be added twice; times always use Houston time; admins are asked before a time is deleted
+- Notes: text is no longer lost by swiping down or going back, and the app says so if a note couldn't be saved
 - The app no longer waits for the App Store version check before opening
 - The live stream no longer restarts while you watch, and the widget no longer shows past events when offline
 - Worker: live-stream check no longer uses the limited YouTube search quota; safer new member form handling; failed Q&A lookups are not cached

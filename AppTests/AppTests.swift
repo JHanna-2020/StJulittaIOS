@@ -69,7 +69,7 @@ final class RegressionTests: XCTestCase {
 
     // Opening the admin page on the schedule's own weekday used to duplicate the last day's slots.
     func testRecurringSlotsAreNotDuplicated() throws {
-        let cal = Calendar.current
+        let cal = churchCalendar
         let schedule = RecurringSchedule(id: "s", dayOfWeek: 7, startHour: 17, startMinute: 0, endHour: 18, endMinute: 0)
         let saturday = try XCTUnwrap(cal.date(from: DateComponents(year: 2027, month: 1, day: 9, hour: 9)))
         var slots: [Date] = []
@@ -82,6 +82,68 @@ final class RegressionTests: XCTestCase {
         }
         XCTAssertEqual(slots.count, 16)
         XCTAssertEqual(Set(slots).count, 16)
+    }
+
+    // An admin travelling abroad used to add a second set of slots at the wrong hours.
+    func testRecurringSlotsUseChurchTime() throws {
+        let phoneZone = NSTimeZone.default
+        defer { NSTimeZone.default = phoneZone }
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Africa/Cairo"))
+        let schedule = RecurringSchedule(id: "s", dayOfWeek: 7, startHour: 17, startMinute: 0, endHour: 17, endMinute: 15)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-04T15:00:00Z"))
+        let slots = RecurringSchedule.missingSlots(for: [schedule], existing: [], from: now, through: now.addingTimeInterval(7 * 86400))
+        XCTAssertEqual(slots, [ISO8601DateFormatter().date(from: "2027-01-09T23:00:00Z")]) // 5 PM in Houston
+    }
+
+    // Adding a single day covers only that day, and skips times that already exist.
+    func testOneDaySlotsSkipExistingTimes() throws {
+        let day = try XCTUnwrap(churchCalendar.date(from: DateComponents(year: 2027, month: 1, day: 9)))
+        let schedule = RecurringSchedule(id: "", dayOfWeek: 7, startHour: 17, startMinute: 0, endHour: 18, endMinute: 0)
+        let first = day.addingTimeInterval(17 * 3600)
+        let slots = RecurringSchedule.missingSlots(for: [schedule], existing: [first], from: day, through: day.addingTimeInterval(86400))
+        XCTAssertEqual(slots, [15, 30, 45].map { first.addingTimeInterval($0 * 60) })
+    }
+
+    // MARK: Notes
+
+    private func temporaryNotesFile() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder.appendingPathComponent("notes.json")
+    }
+
+    func testNotesAreSavedAndReloaded() throws {
+        let file = try temporaryNotesFile()
+        let store = NotesStore(fileURL: file)
+        XCTAssertTrue(store.add(title: "One", body: ""))
+        XCTAssertTrue(store.add(title: "Two", body: ""))
+        var one = store.notes[1]
+        one.body = "changed"
+        XCTAssertTrue(store.update(one))
+        XCTAssertEqual(NotesStore(fileURL: file).notes.map(\.title), ["One", "Two"])
+        XCTAssertTrue(store.delete(store.notes[0]))
+        XCTAssertEqual(NotesStore(fileURL: file).notes.map(\.title), ["Two"])
+    }
+
+    func testUnreadableNotesAreNotOverwritten() throws {
+        // A folder in the file's place can't be read, like a locked file.
+        let file = try temporaryNotesFile()
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let store = NotesStore(fileURL: file)
+        XCTAssertTrue(store.loadFailed)
+        XCTAssertFalse(store.add(title: "New", body: ""))
+        XCTAssertTrue(store.notes.isEmpty)
+    }
+
+    func testDamagedNotesAreKeptAside() throws {
+        let file = try temporaryNotesFile()
+        try Data("damaged".utf8).write(to: file)
+        let store = NotesStore(fileURL: file)
+        XCTAssertTrue(store.add(title: "New", body: ""))
+        let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
+        let copy = try XCTUnwrap(names.first { $0.contains("damaged") })
+        XCTAssertEqual(try Data(contentsOf: file.deletingLastPathComponent().appendingPathComponent(copy)), Data("damaged".utf8))
     }
 
     func testUpdateVersionComparison() {
