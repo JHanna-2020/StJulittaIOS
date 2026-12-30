@@ -109,12 +109,13 @@ enum EventReminder {
 
     struct Saved: Equatable {
         let id: String
+        let title: String
         let start: Date
         let minutes: Int
     }
 
     enum Change: Equatable {
-        case move(eventID: String, minutes: Int)
+        case move(from: String, to: String, minutes: Int)
         case remove(eventID: String)
     }
 
@@ -160,7 +161,7 @@ enum EventReminder {
             guard request.identifier.hasPrefix(prefix),
                   let start = request.content.userInfo["start"] as? Double,
                   let minutes = request.content.userInfo["minutes"] as? Int else { return nil }
-            return Saved(id: String(request.identifier.dropFirst(prefix.count)),
+            return Saved(id: String(request.identifier.dropFirst(prefix.count)), title: request.content.title,
                          start: Date(timeIntervalSince1970: start), minutes: minutes)
         }
     }
@@ -170,8 +171,10 @@ enum EventReminder {
     static func reconcile(with events: [CalendarEvent]) async {
         for change in changes(saved: await saved(), events: events) {
             switch change {
-            case let .move(id, minutes):
-                if let event = events.first(where: { $0.id == id }) { _ = await schedule(event, minutes: minutes) }
+            case let .move(oldID, newID, minutes):
+                // The old reminder goes only once the new one is in place.
+                if let event = events.first(where: { $0.id == newID }),
+                   await schedule(event, minutes: minutes), newID != oldID { cancel(eventID: oldID) }
             case let .remove(id):
                 cancel(eventID: id)
             }
@@ -180,17 +183,47 @@ enum EventReminder {
 
     static func changes(saved: [Saved], events: [CalendarEvent], now: Date = Date()) -> [Change] {
         saved.compactMap { reminder in
-            guard let start = events.first(where: { $0.id == reminder.id })?.start.parsedDateTime else {
+            guard let event = events.first(where: { $0.id == reminder.id })
+                    ?? replacement(for: reminder, in: events, taken: Set(saved.map(\.id)), now: now),
+                  let start = event.start.parsedDateTime else {
                 return .remove(eventID: reminder.id)
             }
-            if start == reminder.start { return nil }
+            if event.id == reminder.id && start == reminder.start { return nil }
             // If the chosen time has already passed for the new start, use the next closest one that hasn't.
             guard let minutes = available(for: start, now: now).last(where: { $0 <= reminder.minutes }) else {
                 return .remove(eventID: reminder.id)
             }
-            return .move(eventID: reminder.id, minutes: minutes)
+            return .move(from: reminder.id, to: event.id, minutes: minutes)
         }
     }
+
+    /// Google gives every event of a weekly series a new ID when the whole series changes time, day or is
+    /// replaced, so a missing ID isn't always a cancelled event. Finds the event that took its place, if any.
+    private static func replacement(for reminder: Saved, in events: [CalendarEvent],
+                                    taken: Set<String>, now: Date) -> CalendarEvent? {
+        let cal = Calendar.current
+        func weeklySlot(_ date: Date) -> DateComponents { cal.dateComponents([.weekday, .hour, .minute], from: date) }
+        let upcoming = events.compactMap { event in
+            event.start.parsedDateTime.flatMap { $0 > now && !taken.contains(event.id) ? (event: event, start: $0) : nil }
+        }
+        // Google's IDs are "<series>_<original date and time>". A replaced series only keeps its title.
+        let sameSeries = upcoming.filter { $0.event.id.contains("_") && series($0.event.id) == series(reminder.id) }
+        let sameTitle = upcoming.filter { $0.event.summary == reminder.title }
+
+        for group in [sameSeries, sameTitle] {
+            guard let nearest = group.min(by: {
+                abs($0.start.timeIntervalSince(reminder.start)) < abs($1.start.timeIntervalSince(reminder.start))
+            }) else { continue }
+            if cal.isDate(nearest.start, inSameDayAs: reminder.start) { return nearest.event }
+            // Another day of the same week counts only if the old weekly time is gone;
+            // if it is still on in other weeks, just this one date was cancelled.
+            if abs(nearest.start.timeIntervalSince(reminder.start)) < 3.5 * 86400,
+               !group.contains(where: { weeklySlot($0.start) == weeklySlot(reminder.start) }) { return nearest.event }
+        }
+        return nil
+    }
+
+    private static func series(_ id: String) -> Substring { id.prefix { $0 != "_" } }
 }
 
 // MARK: - Main View

@@ -41,20 +41,58 @@ final class RegressionTests: XCTestCase {
                           start: .init(dateTime: ISO8601DateFormatter().string(from: start), date: nil), end: nil)
         }
         let saved = [
-            EventReminder.Saved(id: "same", start: at(48), minutes: 60),
-            EventReminder.Saved(id: "moved", start: at(48), minutes: 1440),
-            EventReminder.Saved(id: "movedClose", start: at(48), minutes: 1440),
-            EventReminder.Saved(id: "movedToPast", start: at(48), minutes: 60),
-            EventReminder.Saved(id: "deleted", start: at(48), minutes: 60),
+            EventReminder.Saved(id: "same", title: "same", start: at(48), minutes: 60),
+            EventReminder.Saved(id: "moved", title: "moved", start: at(48), minutes: 1440),
+            EventReminder.Saved(id: "movedClose", title: "movedClose", start: at(48), minutes: 1440),
+            EventReminder.Saved(id: "movedToPast", title: "movedToPast", start: at(48), minutes: 60),
+            EventReminder.Saved(id: "deleted", title: "deleted", start: at(48), minutes: 60),
         ]
         let events = [event("same", at(48)), event("moved", at(72)), event("movedClose", at(5)), event("movedToPast", at(-1))]
         XCTAssertEqual(EventReminder.changes(saved: saved, events: events, now: now), [
-            .move(eventID: "moved", minutes: 1440),
-            .move(eventID: "movedClose", minutes: 120),
+            .move(from: "moved", to: "moved", minutes: 1440),
+            .move(from: "movedClose", to: "movedClose", minutes: 120),
             .remove(eventID: "movedToPast"),
             .remove(eventID: "deleted"),
         ])
         XCTAssertEqual(EventReminder.available(for: at(1.5), now: now), [30, 60])
+    }
+
+    // Changing the time or day of a whole weekly series gives every event a new ID,
+    // which used to look like a cancellation and silently remove the reminder.
+    func testEventRemindersFollowAWholeSeries() throws {
+        let cal = Calendar.current
+        let now = try XCTUnwrap(cal.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 9))) // a Monday
+        func at(_ day: Int, _ hour: Int) -> Date { cal.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour))! }
+        func event(_ series: String, _ title: String, _ start: Date) -> CalendarEvent {
+            CalendarEvent(rawID: "\(series)_\(Int(start.timeIntervalSince1970))", summary: title, description: nil, location: nil,
+                          start: .init(dateTime: ISO8601DateFormatter().string(from: start), date: nil), end: nil)
+        }
+        func weekly(_ series: String, _ title: String, _ day: Int, _ hour: Int) -> [CalendarEvent] {
+            [0, 7, 14].map { event(series, title, at(day + $0, hour)) }
+        }
+        // The reminder is for Bible Study on Wednesday the 6th at 7 PM, one hour before.
+        let old = event("bible", "Bible Study", at(6, 19)).id
+        let saved = [EventReminder.Saved(id: old, title: "Bible Study", start: at(6, 19), minutes: 60)]
+        func change(_ events: [CalendarEvent]) -> [EventReminder.Change] {
+            EventReminder.changes(saved: saved, events: events + weekly("other", "Hymns", 6, 18), now: now)
+        }
+        func moved(to event: CalendarEvent) -> [EventReminder.Change] { [.move(from: old, to: event.id, minutes: 60)] }
+
+        let later = weekly("bible", "Bible Study", 6, 20)
+        XCTAssertEqual(change(later), moved(to: later[0]), "new time")
+        let thursday = weekly("bible", "Bible Study", 7, 19)
+        XCTAssertEqual(change(thursday), moved(to: thursday[0]), "new day")
+        let renamed = weekly("bible", "Evening Bible Study", 6, 20)
+        XCTAssertEqual(change(renamed), moved(to: renamed[0]), "new title and time")
+        let replaced = weekly("new", "Bible Study", 6, 19)
+        XCTAssertEqual(change(replaced), moved(to: replaced[0]), "deleted and added again")
+
+        let original = weekly("bible", "Bible Study", 6, 19)
+        XCTAssertEqual(change(original), [], "unchanged")
+        XCTAssertEqual(change(Array(original.dropFirst())), [.remove(eventID: old)], "one date cancelled")
+        XCTAssertEqual(change(Array(original.dropFirst()) + weekly("bible", "Bible Study", 8, 19)),
+                       [.remove(eventID: old)], "one date cancelled in a series that meets twice a week")
+        XCTAssertEqual(change([]), [.remove(eventID: old)], "series cancelled")
     }
 
     // A space after a pasted link used to be saved as part of the playlist ID.
