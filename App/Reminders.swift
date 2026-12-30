@@ -65,9 +65,9 @@ enum ReminderScheduler {
         rescheduleAll()
     }
 
-    /// Everything except confession appointments, which are scheduled only once, at booking.
+    /// Everything except confession and event reminders, which are scheduled only once.
     static func idsToClear(_ pending: [String]) -> [String] {
-        pending.filter { !$0.hasPrefix("confessionReminder") }
+        pending.filter { !$0.hasPrefix("confessionReminder") && !$0.hasPrefix(EventReminder.prefix) }
     }
 
     static func schedule(cfg: Config, enabled: Bool, time: Double, days: Int) {
@@ -95,6 +95,135 @@ enum ReminderScheduler {
             center.add(request)
         }
     }
+}
+
+// MARK: - Church Event Reminders
+
+/// One-time reminders for church calendar events. The chosen time and the event's start are kept
+/// in the notification itself, so there is nothing else to store or keep in sync.
+enum EventReminder {
+    static let prefix = "eventReminder_"
+    static let choices: [(minutes: Int, label: String)] = [
+        (30, "30 minutes before"), (60, "1 hour before"), (120, "2 hours before"), (1440, "1 day before")
+    ]
+
+    struct Saved: Equatable {
+        let id: String
+        let title: String
+        let start: Date
+        let minutes: Int
+    }
+
+    enum Change: Equatable {
+        case move(from: String, to: String, minutes: Int)
+        case remove(eventID: String)
+    }
+
+    static func label(for minutes: Int) -> String {
+        choices.first { $0.minutes == minutes }?.label ?? "\(minutes) minutes before"
+    }
+
+    /// The choices whose reminder time hasn't passed yet.
+    static func available(for start: Date, now: Date = Date()) -> [Int] {
+        choices.map(\.minutes).filter { start.addingTimeInterval(-Double($0) * 60) > now }
+    }
+
+    /// Returns false when notifications are turned off for the app.
+    static func schedule(_ event: CalendarEvent, minutes: Int) async -> Bool {
+        guard let start = event.start.parsedDateTime else { return false }
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true else { return false }
+
+        let content = UNMutableNotificationContent()
+        content.title = event.summary ?? "Church Event"
+        content.body = "Starts \(start.formatted(.dateTime.weekday(.wide).month().day().hour().minute()))."
+        content.sound = .default
+        content.userInfo = ["start": start.timeIntervalSince1970, "minutes": minutes]
+
+        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute],
+                                                    from: start.addingTimeInterval(-Double(minutes) * 60))
+        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+        // Adding a request with the same identifier replaces the old one.
+        do {
+            try await center.add(UNNotificationRequest(identifier: prefix + event.id, content: content, trigger: trigger))
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func cancel(eventID: String) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [prefix + eventID])
+    }
+
+    static func saved() async -> [Saved] {
+        await UNUserNotificationCenter.current().pendingNotificationRequests().compactMap { request in
+            guard request.identifier.hasPrefix(prefix),
+                  let start = request.content.userInfo["start"] as? Double,
+                  let minutes = request.content.userInfo["minutes"] as? Int else { return nil }
+            return Saved(id: String(request.identifier.dropFirst(prefix.count)), title: request.content.title,
+                         start: Date(timeIntervalSince1970: start), minutes: minutes)
+        }
+    }
+
+    /// Moves reminders for rescheduled events and removes those whose event is gone.
+    /// Only call this with the complete calendar: a missing event counts as cancelled.
+    static func reconcile(with events: [CalendarEvent]) async {
+        for change in changes(saved: await saved(), events: events) {
+            switch change {
+            case let .move(oldID, newID, minutes):
+                // The old reminder goes only once the new one is in place.
+                if let event = events.first(where: { $0.id == newID }),
+                   await schedule(event, minutes: minutes), newID != oldID { cancel(eventID: oldID) }
+            case let .remove(id):
+                cancel(eventID: id)
+            }
+        }
+    }
+
+    static func changes(saved: [Saved], events: [CalendarEvent], now: Date = Date()) -> [Change] {
+        saved.compactMap { reminder in
+            guard let event = events.first(where: { $0.id == reminder.id })
+                    ?? replacement(for: reminder, in: events, taken: Set(saved.map(\.id)), now: now),
+                  let start = event.start.parsedDateTime else {
+                return .remove(eventID: reminder.id)
+            }
+            if event.id == reminder.id && start == reminder.start { return nil }
+            // If the chosen time has already passed for the new start, use the next closest one that hasn't.
+            guard let minutes = available(for: start, now: now).last(where: { $0 <= reminder.minutes }) else {
+                return .remove(eventID: reminder.id)
+            }
+            return .move(from: reminder.id, to: event.id, minutes: minutes)
+        }
+    }
+
+    /// Google gives every event of a weekly series a new ID when the whole series changes time, day or is
+    /// replaced, so a missing ID isn't always a cancelled event. Finds the event that took its place, if any.
+    private static func replacement(for reminder: Saved, in events: [CalendarEvent],
+                                    taken: Set<String>, now: Date) -> CalendarEvent? {
+        let cal = Calendar.current
+        func weeklySlot(_ date: Date) -> DateComponents { cal.dateComponents([.weekday, .hour, .minute], from: date) }
+        let upcoming = events.compactMap { event in
+            event.start.parsedDateTime.flatMap { $0 > now && !taken.contains(event.id) ? (event: event, start: $0) : nil }
+        }
+        // Google's IDs are "<series>_<original date and time>". A replaced series only keeps its title.
+        let sameSeries = upcoming.filter { $0.event.id.contains("_") && series($0.event.id) == series(reminder.id) }
+        let sameTitle = upcoming.filter { $0.event.summary == reminder.title }
+
+        for group in [sameSeries, sameTitle] {
+            guard let nearest = group.min(by: {
+                abs($0.start.timeIntervalSince(reminder.start)) < abs($1.start.timeIntervalSince(reminder.start))
+            }) else { continue }
+            if cal.isDate(nearest.start, inSameDayAs: reminder.start) { return nearest.event }
+            // Another day of the same week counts only if the old weekly time is gone;
+            // if it is still on in other weeks, just this one date was cancelled.
+            if abs(nearest.start.timeIntervalSince(reminder.start)) < 3.5 * 86400,
+               !group.contains(where: { weeklySlot($0.start) == weeklySlot(reminder.start) }) { return nearest.event }
+        }
+        return nil
+    }
+
+    private static func series(_ id: String) -> Substring { id.prefix { $0 != "_" } }
 }
 
 // MARK: - Main View

@@ -3,6 +3,18 @@ import FirebaseCore
 import FirebaseMessaging
 import FirebaseAppCheck
 import UserNotifications
+import Combine
+
+// MARK: - Router
+
+/// Lets a tapped push notification open a screen, including when the tap launches the app.
+final class AppRouter: ObservableObject {
+    enum Tab { case church, media, personal, settings }
+
+    static let shared = AppRouter()
+    @Published var selectedTab = Tab.church
+    @Published var showAnnouncements = false
+}
 
 // MARK: - App Delegate (Push Notifications Setup)
 
@@ -64,5 +76,20 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .sound])
+    }
+
+    /// Pushes are always announcements; prayer, confession and event reminders just open the app.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if response.notification.request.trigger is UNPushNotificationTrigger {
+            DispatchQueue.main.async {
+                AppRouter.shared.selectedTab = .church
+                AppRouter.shared.showAnnouncements = true
+            }
+        }
+        completionHandler()
     }
 }

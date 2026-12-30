@@ -30,7 +30,9 @@ struct SermonPlaylistView: View {
 
     var body: some View {
         Group {
-            if !searchText.isEmpty && filteredVideos.isEmpty {
+            if api.loadFailed && filteredVideos.isEmpty {
+                LoadFailedView(message: "The videos couldn't be loaded.", fontSize: appFontSize, retry: api.fetchVideos)
+            } else if !searchText.isEmpty && filteredVideos.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 40, weight: .thin))
@@ -41,33 +43,39 @@ struct SermonPlaylistView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(filteredVideos) { video in
-                    NavigationLink {
-                        SermonView(
-                            video: video,
-                            audioFile: audioLookup[video.title.trimmingCharacters(in: .whitespaces).lowercased()]
-                        )
-                    } label: {
-                        HStack(spacing: 12) {
-                            AsyncImage(url: URL(string: video.thumbnail)) { image in
-                                image
-                                    .resizable()
-                                    .scaledToFill()
-                            } placeholder: {
-                                ProgressView()
-                            }
-                            .frame(width: 120, height: 70)
-                            .clipped()
-                            .cornerRadius(8)
+                List {
+                    ForEach(filteredVideos) { video in
+                        NavigationLink {
+                            SermonView(
+                                video: video,
+                                audioFile: audioLookup[video.title.trimmingCharacters(in: .whitespaces).lowercased()]
+                            )
+                        } label: {
+                            HStack(spacing: 12) {
+                                AsyncImage(url: URL(string: video.thumbnail)) { image in
+                                    image
+                                        .resizable()
+                                        .scaledToFill()
+                                } placeholder: {
+                                    ProgressView()
+                                }
+                                .frame(width: 120, height: 70)
+                                .clipped()
+                                .cornerRadius(8)
 
-                            Text(video.title)
-                                .font(.system(size: appFontSize + 2, weight: .semibold))
-                                .multilineTextAlignment(.leading)
-                                .foregroundColor(.primary)
+                                Text(video.title)
+                                    .font(.system(size: appFontSize + 2, weight: .semibold))
+                                    .multilineTextAlignment(.leading)
+                                    .foregroundColor(.primary)
+                            }
+                        }
+                        .onAppear {
+                            if video.id == api.videos.last?.id { api.fetchVideos() }
                         }
                     }
-                    .onAppear {
-                        if video.id == api.videos.last?.id { api.fetchVideos() }
+                    if api.loadFailed {
+                        Button("Couldn't load more videos. Try Again", action: api.fetchVideos)
+                            .font(.system(size: appFontSize))
                     }
                 }
             }

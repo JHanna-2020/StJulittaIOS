@@ -217,18 +217,23 @@ private struct TabHeader: View {
 struct ContentView: View {
     @StateObject private var notificationStore = NotificationStore()
     @StateObject private var networkMonitor = NetworkMonitor()
+    @ObservedObject private var router = AppRouter.shared
 
     private var tabs: some View {
-        TabView {
+        TabView(selection: $router.selectedTab) {
             ChurchTabView()
                 .environmentObject(notificationStore)
                 .tabItem { Label("Church", systemImage: "building.columns") }
+                .tag(AppRouter.Tab.church)
             MediaTabView()
                 .tabItem { Label("Media", systemImage: "music.note.list") }
+                .tag(AppRouter.Tab.media)
             PersonalTabView()
                 .tabItem { Label("Personal", systemImage: "person.crop.circle") }
+                .tag(AppRouter.Tab.personal)
             SettingsTabView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(AppRouter.Tab.settings)
         }
     }
 
@@ -262,6 +267,7 @@ private struct ChurchTabView: View {
     @EnvironmentObject var notificationStore: NotificationStore
     @StateObject private var calendarService = CalendarService()
     @StateObject private var liveService = LiveStreamService()
+    @ObservedObject private var router = AppRouter.shared
 
     private var nextEvent: CalendarEvent? {
         let now = Date()
@@ -399,6 +405,9 @@ private struct ChurchTabView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                         .animation(.easeInOut(duration: 0.3), value: showCopiedToast)
                 }
+            }
+            .navigationDestination(isPresented: $router.showAnnouncements) {
+                Announcements().environmentObject(notificationStore)
             }
             .onAppear {
                 notificationStore.startListening()

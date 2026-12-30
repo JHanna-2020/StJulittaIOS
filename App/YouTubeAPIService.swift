@@ -4,6 +4,7 @@ import Combine
 class YouTubeAPIService: ObservableObject {
     
     @Published var videos: [YouTubeVideo] = []
+    @Published var loadFailed = false
     var nextPageToken: String? = nil
     var isLoading = false
     let playlistId: String
@@ -22,6 +23,7 @@ class YouTubeAPIService: ObservableObject {
         if !videos.isEmpty && nextPageToken == nil { return }
         
         isLoading = true
+        loadFailed = false
         
         var endpoint = "https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=\(playlistId)"
         
@@ -37,7 +39,7 @@ class YouTubeAPIService: ObservableObject {
         WorkerClient.post(body) { data, response, error in
             
             guard let data = data else {
-                DispatchQueue.main.async { self.isLoading = false }
+                self.failLoading()
                 return
             }
             
@@ -47,7 +49,7 @@ class YouTubeAPIService: ObservableObject {
                     let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                     let items = json["items"] as? [[String: Any]]
                 else {
-                    DispatchQueue.main.async { self.isLoading = false }
+                    self.failLoading()
                     return
                 }
                 
@@ -99,11 +101,16 @@ class YouTubeAPIService: ObservableObject {
                 #if DEBUG
                 print(error)
                 #endif
-                DispatchQueue.main.async {
-                    self.isLoading = false
-                }
+                self.failLoading()
             }
             
+        }
+    }
+
+    private func failLoading() {
+        DispatchQueue.main.async {
+            self.isLoading = false
+            self.loadFailed = true
         }
     }
 }
